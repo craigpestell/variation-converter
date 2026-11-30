@@ -1,6 +1,6 @@
 === Variation Converter – Simple to Variable Products for WooCommerce ===
 Contributors: craigpestell
-Tags: simple to variable, variable products, product variations, merge products, combine products
+Tags: simple to variable, variable products, product variations, merge products, convert products
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
