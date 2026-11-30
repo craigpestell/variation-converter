@@ -32,6 +32,8 @@ export function makeDraft( group ) {
 		two: group.grid.length > 0,
 		// One of two attributes was removed: each product then needs its own label.
 		removed: false,
+		// A second attribute was added to a one-attribute card: each product then needs a label for it.
+		added: false,
 		members: group.members.map( ( m ) => ( { ...m } ) ),
 		categories: group.chosenCats,
 		// The main image chosen in the media library, as { id, url }; null for the first checked product's.
@@ -156,10 +158,33 @@ export default function GroupCard( {
 	const removeAttribute = ( which ) => {
 		// Removing the second leaves the first: swap them, then drop what is now the first.
 		const kept = 'second' === which ? swap() : {};
-		set( { ...kept, two: false, removed: true } );
+		set( { ...kept, two: false, removed: true, added: false } );
 	};
+	// The attribute the card has becomes the first, with its labels; the new second starts empty, for the admin to
+	// name and label. Swap puts the new one first.
+	const addAttribute = () =>
+		set( {
+			groupAttribute: draft.attribute,
+			attribute: '',
+			members: members.map( ( m ) => ( {
+				...m,
+				group: m.label,
+				label: '',
+			} ) ),
+			two: true,
+			removed: false,
+			added: true,
+		} );
 
-	const twice = draft.removed ? repeatedLabels( members ) : [];
+	const twice = ! draft.two && draft.removed ? repeatedLabels( members ) : [];
+	// Checked products still missing a label for the attribute just added.
+	const unlabeled = draft.added
+		? members.filter(
+				( m ) =>
+					m.checked &&
+					( '' === m.label.trim() || '' === m.group.trim() )
+			).length
+		: 0;
 	// The default main image follows the first checked product, so it changes as products are reordered or unchecked.
 	const firstChecked = members.find( ( m ) => m.checked );
 	const create = () => {
@@ -334,7 +359,12 @@ export default function GroupCard( {
 						variant="primary"
 						__next40pxDefaultSize
 						isBusy={ busy }
-						disabled={ busy || twice.length > 0 }
+						disabled={
+							busy ||
+							twice.length > 0 ||
+							unlabeled > 0 ||
+							( draft.added && '' === draft.attribute.trim() )
+						}
 						onClick={ create }
 					>
 						{ __(
@@ -367,6 +397,15 @@ export default function GroupCard( {
 					) }
 				</Notice>
 			) }
+			{ draft.added &&
+				( unlabeled > 0 || '' === draft.attribute.trim() ) && (
+					<Notice status="info" isDismissible={ false }>
+						{ __(
+							'Name the second attribute (Size, Color, …) and give each checked product a label for it. The table below shows which pairs you will sell.',
+							'variation-converter-for-woocommerce'
+						) }
+					</Notice>
+				) }
 			<div className={ `varconv-fields ${ draft.two ? 'is-two' : '' }` }>
 				<TextControl
 					__nextHasNoMarginBottom
@@ -418,10 +457,27 @@ export default function GroupCard( {
 						) }
 					</>
 				) : (
-					attributeField(
-						'attribute',
-						__( 'Attribute', 'variation-converter-for-woocommerce' )
-					)
+					<>
+						{ attributeField(
+							'attribute',
+							__(
+								'Attribute',
+								'variation-converter-for-woocommerce'
+							)
+						) }
+						<Button
+							className="varconv-fields__add"
+							variant="secondary"
+							__next40pxDefaultSize
+							icon="plus-alt2"
+							onClick={ addAttribute }
+						>
+							{ __(
+								'Add attribute',
+								'variation-converter-for-woocommerce'
+							) }
+						</Button>
+					</>
 				) }
 			</div>
 			<MainImage
@@ -565,7 +621,13 @@ export default function GroupCard( {
 			{ draft.two && (
 				<PairGrid
 					rows={ members
-						.filter( ( m ) => m.checked )
+						// A product without both labels yet has no place in the table.
+						.filter(
+							( m ) =>
+								m.checked &&
+								'' !== m.group.trim() &&
+								'' !== m.label.trim()
+						)
 						.map( ( m ) => ( {
 							first: m.group.trim(),
 							second: m.label.trim(),
