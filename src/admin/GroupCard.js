@@ -215,7 +215,14 @@ export default function GroupCard( {
 		);
 	};
 
-	const labelColumn = ( key, attribute ) => ( {
+	const labelColumn = ( key, named ) => {
+		// An attribute just added has no name until the admin types one.
+		const attribute =
+			named.trim() ||
+			__( 'New attribute', 'variation-converter-for-woocommerce' );
+		return labelColumnFor( key, attribute );
+	};
+	const labelColumnFor = ( key, attribute ) => ( {
 		key,
 		label: attribute,
 		width: '22%',
