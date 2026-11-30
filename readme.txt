@@ -21,6 +21,8 @@ It finds the products that belong together for you, so you can combine products 
 
 It works the other way too: convert a variable product to simple products, with the same preview and the same Undo.
 
+See the results in a real store: the [demo store](https://woo-demo.bizrocket.ca) has six variable products, each combined from simple products by Variation Converter. To try the plugin yourself, use the Live Preview button on this page.
+
 
 = How it works =
 
