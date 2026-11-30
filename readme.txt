@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.11.2
+Stable tag: 1.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -201,6 +201,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.12.0 =
+* Add attribute on a one-attribute combine card: the attribute it has becomes the first, and you name a second one (Size, Color, …) and give each checked product a label for it. Create waits until every checked product has both labels, and the pair table shows which combinations you will sell.
+* The Live Preview demo store's variant rows stack into a compact layout on phones.
+* The listing and website link to the demo store, which shows products combined by Variation Converter.
 
 = 1.11.2 =
 * Tested with WordPress 7.2 and PHP 8.6.

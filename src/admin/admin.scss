@@ -26,6 +26,7 @@
 		.components-button:hover { color: #b32d2e; }
 	}
 	.varconv-fields__swap { margin-bottom: 2px; }
+	.varconv-fields__add { justify-self: start; }
 	.varconv-cats {
 		display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 14px; padding: 0; border: 0;
 		legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
