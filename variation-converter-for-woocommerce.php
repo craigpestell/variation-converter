@@ -31,6 +31,7 @@ require_once __DIR__ . '/includes/redirect.php';
 require_once __DIR__ . '/includes/admin-data.php';
 require_once __DIR__ . '/includes/rest.php';
 require_once __DIR__ . '/includes/menu-badge.php';
+require_once __DIR__ . '/includes/review-request.php';
 
 /** Product title markup as one line of plain text. */
 function varconv_plain( string $html ): string {

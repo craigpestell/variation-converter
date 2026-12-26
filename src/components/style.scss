@@ -239,6 +239,10 @@ $narrow: 782px;
 	margin: 0 0 12px;
 	ul { list-style: disc; margin: 4px 0 4px 2em; }
 }
+.varconv-review-request {
+	p { margin: 0 0 8px; }
+	&__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+}
 .varconv-job {
 	&__row { display: flex; align-items: center; gap: 8px; }
 	&__row .components-spinner { margin: 0; }

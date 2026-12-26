@@ -135,20 +135,20 @@ function varconv_rest_split( WP_REST_Request $request ): array {
 		$removed = varconv_taken_all( $id );
 		return array(
 			'removed' => $removed,
-			'notice'  => varconv_rest_notice( 'success', wp_kses_post( varconv_taken_notice_html( count( $made ), (int) reset( $made ), $removed ? $id : 0 ) ) ),
+			'notice'  => varconv_review_with( varconv_rest_notice( 'success', wp_kses_post( varconv_taken_notice_html( count( $made ), (int) reset( $made ), $removed ? $id : 0 ) ) ) ),
 		);
 	}
 	$created = varconv_split_product( $id, $names );
 	varconv_candidates();
 	return array(
 		'removed' => true,
-		'notice'  => varconv_rest_notice( 'success', wp_kses_post( sprintf(
+		'notice'  => varconv_review_with( varconv_rest_notice( 'success', wp_kses_post( sprintf(
 			/* translators: 1: product name, 2: number of simple products, 3: link to the History tab. */
 			_n( 'Split %1$s into %2$d simple product. The variable product is now hidden; Undo is in <a href="%3$s">History</a>.', 'Split %1$s into %2$d simple products. The variable product is now hidden; Undo is in <a href="%3$s">History</a>.', count( $created ), 'variation-converter-for-woocommerce' ),
 			esc_html( get_post_field( 'post_title', $id, 'raw' ) ),
 			count( $created ),
 			esc_url( varconv_url( array( 'tab' => 'history' ) ) )
-		) ) ),
+		) ) ) ),
 	);
 }
 
@@ -256,7 +256,9 @@ function varconv_rest_make_simple( WP_REST_Request $request ): array {
 		'notice'  => varconv_rest_notice( 'success', wp_kses_post( varconv_taken_notice_html( count( $made ), (int) reset( $made ), $removed ? $parent : 0 ) ) ),
 		'url'     => '',
 	);
-	if ( 'edit' === $back ) {
+	if ( 'edit' !== $back ) {
+		$out['notice'] = varconv_review_with( $out['notice'] );
+	} else {
 		// The product edit screen shows the notice itself. A removed variable product has no edit screen: show the new product.
 		$out['url'] = add_query_arg( $args, (string) get_edit_post_link( $removed ? (int) reset( $made ) : $parent, 'url' ) );
 	}

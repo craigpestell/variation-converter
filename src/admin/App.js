@@ -1,7 +1,13 @@
 import { Button } from '@wordpress/components';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { HtmlNotice, JobNotice, PageHeader, TabNav } from '../components';
+import {
+	HtmlNotice,
+	JobNotice,
+	PageHeader,
+	ReviewRequest,
+	TabNav,
+} from '../components';
 import { get, post, errorMessage } from './api';
 import { useConfirm } from './confirm';
 import { AppContext } from './context';
@@ -26,6 +32,8 @@ export default function App( { boot } ) {
 		boot.status || { counts: {}, scanned: '', job: null }
 	);
 	const [ notice, setNotice ] = useState( null );
+	// Comes with a conversion's result until it has been seen once, so it stays until it is closed.
+	const [ review, setReview ] = useState( null );
 	const [ version, setVersion ] = useState( 0 );
 	const [ stopping, setStopping ] = useState( false );
 	const [ scanning, setScanning ] = useState( false );
@@ -45,6 +53,15 @@ export default function App( { boot } ) {
 		setVersion( ( n ) => n + 1 );
 		refreshStatus();
 	}, [ refreshStatus ] );
+	const notify = useCallback( ( next ) => {
+		setNotice( next );
+		if ( next && next.review ) {
+			setReview( next.review );
+		}
+	}, [] );
+	const reviewSeen = useCallback( () => {
+		post( '/review/seen' ).catch( () => {} );
+	}, [] );
 	const followJob = useCallback(
 		( next ) => setStatus( ( s ) => ( { ...s, job: next } ) ),
 		[]
@@ -66,7 +83,11 @@ export default function App( { boot } ) {
 			return undefined;
 		}
 		if ( ! job.running ) {
-			setNotice( { status: job.status, html: job.html } );
+			notify( {
+				status: job.status,
+				html: job.html,
+				review: job.review,
+			} );
 			setStatus( ( s ) => ( { ...s, job: null } ) );
 			setStopping( false );
 			changed();
@@ -88,7 +109,7 @@ export default function App( { boot } ) {
 			job.worked ? 100 : 2000
 		);
 		return () => window.clearTimeout( timer );
-	}, [ job, changed, followJob ] );
+	}, [ job, changed, followJob, notify ] );
 
 	const stopJob = () => {
 		setStopping( true );
@@ -141,12 +162,20 @@ export default function App( { boot } ) {
 			status,
 			version,
 			jobRunning,
-			notify: setNotice,
+			notify,
 			changed,
 			followJob,
 			setCombineCount,
 		} ),
-		[ status, version, jobRunning, changed, followJob, setCombineCount ]
+		[
+			status,
+			version,
+			jobRunning,
+			notify,
+			changed,
+			followJob,
+			setCombineCount,
+		]
 	);
 
 	const labels = {
@@ -236,6 +265,17 @@ export default function App( { boot } ) {
 					>
 						{ notice.text }
 					</HtmlNotice>
+				) }
+				{ review && (
+					<ReviewRequest
+						text={ review.text }
+						url={ review.url }
+						onSeen={ reviewSeen }
+						onClose={ () => {
+							reviewSeen();
+							setReview( null );
+						} }
+					/>
 				) }
 				{ jobRunning && (
 					<JobNotice
