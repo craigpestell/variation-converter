@@ -116,5 +116,5 @@ function varconv_rest_add( WP_REST_Request $request ): array {
 		}
 	}
 	$made = varconv_add_to( $into, $labels );
-	return array( 'notice' => varconv_rest_notice( 'success', varconv_added_html( $into, count( $made ) ) ) );
+	return array( 'notice' => varconv_review_with( varconv_rest_notice( 'success', varconv_added_html( $into, count( $made ) ) ) ) );
 }

@@ -60,6 +60,7 @@ function varconv_rest_routes(): void {
 	varconv_rest_route( '/scan', 'POST', 'varconv_rest_scan' );
 	varconv_rest_route( '/job', 'POST', 'varconv_rest_job_step' );
 	varconv_rest_route( '/job/stop', 'POST', 'varconv_rest_job_stop' );
+	varconv_rest_route( '/review/seen', 'POST', 'varconv_review_seen' );
 	varconv_rest_route( '/combine', 'GET', 'varconv_rest_combine' );
 	varconv_rest_route( '/combine/card', 'GET', 'varconv_rest_card' );
 	varconv_rest_route( '/combine/create', 'POST', 'varconv_rest_create' );
@@ -164,6 +165,8 @@ function varconv_rest_job( bool $worked ): ?array {
 		'stopped' => (bool) $job['stopped'],
 		'done'    => (int) $job['done'],
 		'total'   => (int) $job['total'],
+		// After a bulk Create that went well, the review request, when it is time for it.
+		'review'  => ! $running && 'create' === $job['kind'] && $job['made'] && ! $job['failed'] && ! $job['stopped'] ? varconv_review_request() : null,
 	);
 }
 
@@ -413,7 +416,7 @@ function varconv_rest_create( WP_REST_Request $request ): array {
 	// The checked products are in the new product now; what stays unchecked is the rest of the group.
 	varconv_set_excluded( $key, array_keys( $members ), false );
 	return array(
-		'notice' => varconv_created_notice( $id ),
+		'notice' => varconv_review_with( varconv_created_notice( $id ) ),
 		'next'   => varconv_group_of( array_diff( $all, array_keys( $members ) ) ),
 		'whole'  => count( $members ) === count( $all ),
 	);
@@ -564,7 +567,7 @@ function varconv_rest_bulk( WP_REST_Request $request ): array {
 			// Needs a label checked, or the products changed since the scan: review it in its card.
 			return array( 'open' => $key, 'notice' => varconv_rest_notice( 'error', esc_html( (string) $result['message'] ) ) );
 		}
-		return array( 'notice' => varconv_created_notice( (int) $result['id'] ) );
+		return array( 'notice' => varconv_review_with( varconv_created_notice( (int) $result['id'] ) ) );
 	}
 	if ( 'create' !== $action ) {
 		throw new RuntimeException( esc_html__( 'Choose a bulk action first.', 'variation-converter-for-woocommerce' ) );
