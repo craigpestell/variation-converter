@@ -15,6 +15,13 @@ Entry format:
 
 ---
 
+## 2026-12-27 · engineering-lead · Rename an attribute value in one step
+- Did: the founder's client asked for an easy way to change an attribute value's text. WooCommerce's Attributes tab now lists each value of a product's own variation attribute with how many variations use it and a Rename button (`includes/rename-value.php`, `includes/admin-attributes.php`). One rename changes the list, the variations and the default together, and links with the old value redirect to the new one.
+- Decided: WooCommerce's storage and its Attributes tab stay, because other plugins add to that tab and it is where attributes are added and removed. It works on any variable product. Global attributes are left out: renaming the term there already reaches every variation. A name another value has is refused, since merging two values would make duplicate variations. No History row: renaming back undoes it.
+- Blocked: nothing. Needs a version bump and changelog entry from the review thread.
+- Cost: not measured
+- Links: `tests/integration-rename-value.php`, `tests/browser-rename-value.mjs`
+
 ## 2026-11-13 · engineering-lead · Admin page rebuilt as a React app
 - Did: the founder asked for React components in place of PHP templates, on every page, with a place to see the components. Products > Variation Converter is now one React app (`src/admin`) on WordPress's components plus 22 of our own (`src/components`), talking to new REST routes (`includes/rest*.php`, namespace `varconv/v1`) that wrap the same functions as before. The PHP templates, `admin-post`/`admin-ajax` handlers and `assets/admin.js`/`admin.css` are gone. A Storybook style guide has a story for every component and is published with the website at `/components/`. Browser tests rewritten (`tests/browser-{combine,search,split,history,links}.mjs`).
 - Decided: Storybook over a page in wp-admin, so components can be seen without a WordPress site, and it costs the plugin zip nothing. Our own list table instead of DataViews, which would have to be bundled, has no rows that open, and is not in WordPress 6.5. `build/` is committed because releases are `git archive` and the dev site pulls `main` with no build step. Hooks into WordPress's own screens stay PHP. URLs are unchanged, so links from the Products list and bookmarks still work. The page now needs JavaScript (the old no-JavaScript fallback is gone).

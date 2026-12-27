@@ -398,7 +398,7 @@ function varconv_take_out_defaults( int $parent_id, array $variations ): void {
 			}
 		}
 		if ( $match ) {
-			update_post_meta( $variation->get_id(), VARCONV_TAKEN_DEFAULT_META, wp_json_encode( $defaults ) );
+			update_post_meta( $variation->get_id(), VARCONV_TAKEN_DEFAULT_META, wp_slash( (string) wp_json_encode( $defaults ) ) );
 			$parent->set_default_attributes( array() );
 			$parent->save();
 			return;

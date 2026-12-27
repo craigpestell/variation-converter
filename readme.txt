@@ -172,6 +172,10 @@ Scan results are kept for 30 minutes. Click **Scan again** to refresh them.
 
 Yes. Use the **Split** tab, or the **Split into simple products** link under a variable product in **Products > All Products**. Each variation becomes a simple product with its own SKU, price, stock and image.
 
+= How do I rename an attribute value, such as "Sand" to "Natural Sand"? =
+
+Edit the product and open **Product data > Attributes**. Under the attribute's values, click **Rename** beside the value, type the new text and click **Save**. The value changes in the product's list and on every variation that uses it, so you don't have to pick it again on each variation. Links with the old value go to the new one. This works on any variable product's own attributes that are used for variations. For a global attribute, rename the value under **Products > Attributes**, which changes it on every product that uses it.
+
 = Can I make just one variation a simple product? =
 
 Yes. On the product's **Variations** tab, click **Make simple product** on that variation, or check it on the **Split** tab and click **Make checked simple, keep the rest**. You can give the new product its own name and categories. The rest of the variable product stays as it is. The variation is disabled, not deleted, and its old link sends shoppers to the new product. If Combine made the variation, its original simple product comes back instead of a new one. When you make the last variation for sale simple, the variable product has nothing left to sell, so it moves to the Trash and its old link sends shoppers to the new products. Undo is in **History**, and it restores the variable product too.

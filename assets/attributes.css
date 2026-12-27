@@ -1,0 +1,12 @@
+/* Product edit screen > Attributes: the values of an attribute, each with Rename (includes/admin-attributes.php). */
+.varconv-values { max-width: 40em; }
+.varconv-values .description { margin: 2px 0 6px; padding: 0; }
+.varconv-values ul { margin: 0; border: 1px solid #dcdcde; border-radius: 4px; max-height: 260px; overflow-y: auto; }
+.varconv-values li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; padding: 6px 10px; min-height: 30px; }
+.varconv-values li + li { border-top: 1px solid #f0f0f1; }
+.varconv-values .varconv-value-name { flex: 1 1 10em; overflow-wrap: anywhere; }
+.varconv-values .varconv-value-count { color: #50575e; }
+#product_attributes .varconv-values input.varconv-value-input { flex: 1 1 10em; width: 10em; min-width: 0; margin: 0; }
+.varconv-values .varconv-values-message { margin: 6px 0 0; padding: 0; }
+.varconv-values .varconv-values-message:empty { display: none; }
+.varconv-values .varconv-values-message.is-error { color: #b32d2e; }
