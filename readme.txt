@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.13.0
+Stable tag: 1.14.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -205,6 +205,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.0 =
+* Rename an attribute value in one step: on the product's Attributes tab, each value of an attribute used for variations shows how many variations use it and has a Rename button. The value changes in the product's list, on every variation that uses it and in the default form values, and links with the old value go to the new one. It works on any variable product's own attributes.
+* Fix: undoing Make simple brings back a default form value that has accented letters or quotes, which was lost before.
+* Developers: action `varconv_value_renamed`.
 
 = 1.13.0 =
 * After 10 conversions that stand, the Variation Converter page asks once, beside a conversion's result, whether you would leave a review on WordPress.org. Once it has been on screen it never comes back, whether you answer, close it or ignore it. It is a plain link: nothing leaves your site.

@@ -18,7 +18,7 @@ Entry format:
 ## 2026-12-27 · engineering-lead · Rename an attribute value in one step
 - Did: the founder's client asked for an easy way to change an attribute value's text. WooCommerce's Attributes tab now lists each value of a product's own variation attribute with how many variations use it and a Rename button (`includes/rename-value.php`, `includes/admin-attributes.php`). One rename changes the list, the variations and the default together, and links with the old value redirect to the new one.
 - Decided: WooCommerce's storage and its Attributes tab stay, because other plugins add to that tab and it is where attributes are added and removed. It works on any variable product. Global attributes are left out: renaming the term there already reaches every variation. A name another value has is refused, since merging two values would make duplicate variations. No History row: renaming back undoes it.
-- Blocked: nothing. Needs a version bump and changelog entry from the review thread.
+- Blocked: nothing. Version 1.14.0. **Needs founder:** publish it to wordpress.org.
 - Cost: not measured
 - Links: `tests/integration-rename-value.php`, `tests/browser-rename-value.mjs`
 
