@@ -2,6 +2,7 @@
 /**
  * Products > All Products: the variants a combined product's row shows when it is expanded
  * (includes/admin-product-groups.php, assets/product-groups.js). One request answers for every row being expanded.
+ * And the product edit screen's Rename a value (includes/admin-attributes.php, assets/attributes.js).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -13,6 +14,29 @@ const VARCONV_VARIANTS_MAX = 100;
 
 function varconv_rest_products_routes(): void {
 	varconv_rest_route( '/products/variants', 'GET', 'varconv_rest_variants' );
+	varconv_rest_route( '/products/(?P<id>\d+)/rename-value', 'POST', 'varconv_rest_rename_value' );
+}
+
+/** Renames an attribute value on a product and its variations (rename-value.php). */
+function varconv_rest_rename_value( WP_REST_Request $request ): array {
+	$id = absint( $request['id'] );
+	if ( ! current_user_can( 'edit_post', $id ) ) {
+		throw new RuntimeException( esc_html__( 'You are not allowed to edit this product.', 'variation-converter-for-woocommerce' ) );
+	}
+	// The old value is only compared with the saved ones, so it is taken exactly as sent.
+	$from = $request->get_param( 'from' );
+	$from = is_scalar( $from ) ? (string) $from : '';
+	$done = varconv_rename_value( $id, sanitize_title( varconv_rest_text( $request, 'key' ) ), $from, varconv_rest_text( $request, 'to' ) );
+	return array(
+		'value'   => $done['value'],
+		'message' => sprintf(
+			/* translators: 1: old attribute value, 2: new attribute value, 3: number of variations. */
+			_n( 'Renamed "%1$s" to "%2$s" on %3$s variation.', 'Renamed "%1$s" to "%2$s" on %3$s variations.', $done['variations'], 'variation-converter-for-woocommerce' ),
+			$from,
+			$done['value'],
+			number_format_i18n( $done['variations'] )
+		),
+	);
 }
 
 /** @return array<int,array> Variable product ID => its variant rows, for each of the request's `ids`. */

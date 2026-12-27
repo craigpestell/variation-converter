@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.13.0
+Stable tag: 1.14.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -172,6 +172,10 @@ Scan results are kept for 30 minutes. Click **Scan again** to refresh them.
 
 Yes. Use the **Split** tab, or the **Split into simple products** link under a variable product in **Products > All Products**. Each variation becomes a simple product with its own SKU, price, stock and image.
 
+= How do I rename an attribute value, such as "Sand" to "Natural Sand"? =
+
+Edit the product and open **Product data > Attributes**. Under the attribute's values, click **Rename** beside the value, type the new text and click **Save**. The value changes in the product's list and on every variation that uses it, so you don't have to pick it again on each variation. Links with the old value go to the new one. This works on any variable product's own attributes that are used for variations. For a global attribute, rename the value under **Products > Attributes**, which changes it on every product that uses it.
+
 = Can I make just one variation a simple product? =
 
 Yes. On the product's **Variations** tab, click **Make simple product** on that variation, or check it on the **Split** tab and click **Make checked simple, keep the rest**. You can give the new product its own name and categories. The rest of the variable product stays as it is. The variation is disabled, not deleted, and its old link sends shoppers to the new product. If Combine made the variation, its original simple product comes back instead of a new one. When you make the last variation for sale simple, the variable product has nothing left to sell, so it moves to the Trash and its old link sends shoppers to the new products. Undo is in **History**, and it restores the variable product too.
@@ -201,6 +205,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.0 =
+* Rename an attribute value in one step: on the product's Attributes tab, each value of an attribute used for variations shows how many variations use it and has a Rename button. The value changes in the product's list, on every variation that uses it and in the default form values, and links with the old value go to the new one. It works on any variable product's own attributes.
+* Fix: undoing Make simple brings back a default form value that has accented letters or quotes, which was lost before.
+* Developers: action `varconv_value_renamed`.
 
 = 1.13.0 =
 * After 10 conversions that stand, the Variation Converter page asks once, beside a conversion's result, whether you would leave a review on WordPress.org. Once it has been on screen it never comes back, whether you answer, close it or ignore it. It is a plain link: nothing leaves your site.

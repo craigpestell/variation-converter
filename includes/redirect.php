@@ -5,7 +5,8 @@
  * the link, so the page shows again. A variant made into a simple product (Make simple) sends its old variant URL to
  * that product, and when every variant was made simple and the variable product removed, its old URL sends shoppers to
  * the first of them (or to the one its variant URL names). An original moved to the Trash after a combine (Trash
- * originals) keeps sending its old URL to its variation, even once deleted for good. A combined product cannot be split (it is undone instead), and products split into simple products are
+ * originals) keeps sending its old URL to its variation, even once deleted for good. A variant URL with an attribute
+ * value that was renamed since (rename-value.php) goes to the one with the new value. A combined product cannot be split (it is undone instead), and products split into simple products are
  * left as they are.
  */
 
@@ -40,6 +41,11 @@ function varconv_redirect_combined(): void {
 	$url = varconv_combined_url( $id );
 	if ( '' === $url && $_GET ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- reads the URL only, changes nothing.
 		$url = varconv_made_simple_url( $id, map_deep( wp_unslash( $_GET ), 'sanitize_text_field' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
+		if ( '' === $url ) {
+			$renamed = varconv_renamed_query( $id, map_deep( wp_unslash( $_GET ), 'sanitize_text_field' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
+			// This request's URL, with everything else in it (utm_ and the like) kept.
+			$url = $renamed ? add_query_arg( array_map( 'rawurlencode', $renamed ) ) : '';
+		}
 	}
 	if ( '' !== $url ) {
 		wp_safe_redirect( $url, 301 );
@@ -91,6 +97,7 @@ function varconv_removed_url( string $slug, array $query ): string {
 	if ( ! is_array( $saved ) || empty( $saved['variations'] ) ) {
 		return '';
 	}
+	$query = array_merge( $query, varconv_renamed_query( $parent_id, $query ) );
 	return varconv_made_simple_redirect( varconv_made_simple_target( array_map( 'intval', (array) $saved['variations'] ), varconv_query_attributes( $query ), true ), $parent_id );
 }
 

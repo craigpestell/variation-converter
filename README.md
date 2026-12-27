@@ -124,7 +124,7 @@ The page at **Products > Variation Converter** is a React app built from [WordPr
 - `includes/rest*.php`: the REST routes (`varconv/v1`). Each needs the `manage_woocommerce` capability and WordPress's REST nonce, and calls the same functions as WP-CLI does.
 - `build/`: the compiled app, which is what WordPress loads. It is committed, so the plugin runs from a plain checkout. After changing anything in `src/`, run `npm install` once, then `npm run build`, and commit `build/` with your change. `npm run lint:js` checks the source.
 
-What WordPress and WooCommerce draw themselves stays PHP: the bulk actions and row action in Products > All Products, the Quick Edit **Variant stock** box, and the **Make simple product** link on a variation.
+What WordPress and WooCommerce draw themselves stays PHP: the bulk actions and row action in Products > All Products, the Quick Edit **Variant stock** box, the **Make simple product** link on a variation, and **Rename a value** on the product's Attributes tab.
 
 ## License
 

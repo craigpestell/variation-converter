@@ -13,6 +13,7 @@ require_once __DIR__ . '/admin-products.php';
 require_once __DIR__ . '/admin-product-groups.php';
 require_once __DIR__ . '/admin-quick-edit.php';
 require_once __DIR__ . '/admin-variations.php';
+require_once __DIR__ . '/admin-attributes.php';
 
 add_action( 'admin_menu', 'varconv_menu', 60 );
 
