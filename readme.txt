@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.14.0
+Stable tag: 1.14.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -83,7 +83,7 @@ A variable product the plugin made offers Undo instead of Split, so you get your
 = For developers =
 
 * WP-CLI: `wp varconv combine` creates the suggested groups (with `--dry-run`), and `wp varconv undo` reverses a conversion. Run `wp help varconv` for the options.
-* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url` and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
+* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
 * Source, issues and pull requests on [GitHub](https://github.com/craigpestell/variation-converter).
 
 == Installation ==
@@ -118,7 +118,7 @@ Once you're sure you'll keep a combined product, you can choose **Trash original
 
 = What happens to existing orders, reviews and links? =
 
-Past orders still point to the original products. An original's old URL redirects (301) to its variation's own link: the variable product's URL with that variation's options added, such as `?attribute_color=Black`. WooCommerce uses those to preselect the options on the product page, so shoppers usually land on the right variant, though some themes ignore them. Reviews stay on the original products and aren't copied, until you use **Trash originals**, which moves them to the variable product.
+Past orders still point to the original products. An original's old URL redirects (301) to its variation's own link: the variable product's URL with that variation's options added, such as `?attribute_color=Black`. WooCommerce uses those to preselect the options on the product page, so shoppers usually land on the right variant, though some themes ignore them. While the variable product is published, the originals are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's), so it doesn't list addresses that only redirect. Reviews stay on the original products and aren't copied, until you use **Trash originals**, which moves them to the variable product.
 
 If you later make every variation of a variable product simple, the variable product moves to the Trash and its old link, and each variant link, redirects to the new simple products.
 
@@ -205,6 +205,10 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.1 =
+* Hidden originals of a combined product are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's) while the combined product is published, since their pages only redirect. Undo lists them again.
+* Developers: filter `varconv_sitemap_skip_originals`.
 
 = 1.14.0 =
 * Rename an attribute value in one step: on the product's Attributes tab, each value of an attribute used for variations shows how many variations use it and has a Rename button. The value changes in the product's list, on every variation that uses it and in the default form values, and links with the old value go to the new one. It works on any variable product's own attributes.
