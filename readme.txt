@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.14.1
+Stable tag: 1.14.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,6 +209,10 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.2 =
+* WP All Export files that include variations list each combined product's items once, under their full names, instead of also listing the hidden originals.
+* Developers: filters `varconv_export_skip_originals` and `varconv_export_full_titles`.
 
 = 1.14.1 =
 * Hidden originals of a combined product are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's) while the combined product is published, since their pages only redirect. Undo lists them again.
