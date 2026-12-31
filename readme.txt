@@ -83,7 +83,7 @@ A variable product the plugin made offers Undo instead of Split, so you get your
 = For developers =
 
 * WP-CLI: `wp varconv combine` creates the suggested groups (with `--dry-run`), and `wp varconv undo` reverses a conversion. Run `wp help varconv` for the options.
-* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
+* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave WP All Export files as they are) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
 * Source, issues and pull requests on [GitHub](https://github.com/craigpestell/variation-converter).
 
 == Installation ==
@@ -115,6 +115,10 @@ Yes. The plugin scans your catalog and suggests every group of products that loo
 No. The products you convert from are hidden from your shop and search results, not deleted, and Undo shows them again. Deleting the plugin doesn't change your products either.
 
 Once you're sure you'll keep a combined product, you can choose **Trash originals** on its History row to move the hidden originals to the Trash. Their reviews move to the variable product and their old links keep redirecting. Undo restores them while they're in the Trash; after the Trash is emptied, that combine can no longer be undone.
+
+= Will WP All Export list my products twice? =
+
+No. A file that includes variations leaves out the hidden originals and lists each item once, as its variation. The variation has its original's full name, unless you chose WP All Export's default variation title. Files of parent products only are not changed.
 
 = What happens to existing orders, reviews and links? =
 

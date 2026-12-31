@@ -29,6 +29,7 @@ require_once __DIR__ . '/includes/trash-originals.php';
 require_once __DIR__ . '/includes/job.php';
 require_once __DIR__ . '/includes/redirect.php';
 require_once __DIR__ . '/includes/sitemap.php';
+require_once __DIR__ . '/includes/export.php';
 require_once __DIR__ . '/includes/rename-value.php';
 require_once __DIR__ . '/includes/admin-data.php';
 require_once __DIR__ . '/includes/rest.php';
