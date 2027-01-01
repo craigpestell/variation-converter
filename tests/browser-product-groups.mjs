@@ -48,10 +48,15 @@ export default async function ({ page, go, shot, problems }) {
 	check(!(await page.locator('#the-list .column-name .row-title').allInnerTexts()).includes(original), 'grouping back on');
 
 	await open(page, go, '&tab=history');
-	const trashLink = (name) => row(page, name).getByRole('button', { name: 'Trash originals' });
-	check((await trashLink('Classic Crew Tee').count()) === 0, 'History has no Trash originals for a new combine');
-	check((await trashLink('Organic V-Neck Tee').count()) === 1, 'and has it where originals are still hidden');
-	await row(page, 'Organic V-Neck Tee').hover();
+	// The actions show on hover, so each row is hovered first and its Undo is checked along with it.
+	const actions = async (name) => {
+		await row(page, name).hover();
+		return row(page, name).getByRole('button').allInnerTexts();
+	};
+	const now = await actions('Classic Crew Tee');
+	check(now.includes('Undo') && !now.includes('Trash originals'), 'History has no Trash originals for a new combine');
+	const older = await actions('Organic V-Neck Tee');
+	check(older.includes('Undo') && older.includes('Trash originals'), 'and has it where originals are still hidden');
 	await shot('groups-history');
 
 	await page.setViewportSize({ width: 390, height: 844 });
