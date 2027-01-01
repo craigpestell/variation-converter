@@ -7,6 +7,8 @@ if ( ! defined( 'ABSPATH' ) || ! function_exists( 'varconv_create' ) ) {
 	fwrite( STDERR, "Run with wp eval-file on a site where WooCommerce and Variation Converter are active.\n" );
 	exit( 1 );
 }
+// As combines from before originals went to the Trash, so the test can move some there itself.
+add_filter( 'varconv_trash_after_combine', '__return_empty_array' );
 for ( $n = 1; $n <= 30; $n++ ) {
 	$ids = array();
 	foreach ( array( 'Red', 'Blue' ) as $i => $label ) {

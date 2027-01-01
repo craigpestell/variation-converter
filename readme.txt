@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.14.2
+Stable tag: 1.14.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -83,7 +83,7 @@ A variable product the plugin made offers Undo instead of Split, so you get your
 = For developers =
 
 * WP-CLI: `wp varconv combine` creates the suggested groups (with `--dry-run`), and `wp varconv undo` reverses a conversion. Run `wp help varconv` for the options.
-* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_trash_after_combine` (which originals go to the Trash after a combine; return an empty array to keep them all hidden), `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave WP All Export files as they are) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
+* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_trash_after_combine` (which originals go to the Trash after a combine; return an empty array to keep them all hidden), `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave exports as they are), `varconv_export_as_simple` (return true for WP All Export files that read as if every variation were a simple product) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
 * Source, issues and pull requests on [GitHub](https://github.com/craigpestell/variation-converter).
 
 == Installation ==
@@ -124,13 +124,13 @@ Deleting the plugin doesn't change your products, and it leaves the copies in th
 
 Nothing, until you choose. Their originals stay hidden. To move them, check the rows in **History** and choose **Move originals to Trash**, or use **Trash originals** on one row. Each gets a copy first, so Undo keeps working. Originals you deleted before the plugin kept copies can't be rebuilt.
 
-= Will WP All Export list my products twice? =
+= Will exports list my products twice? =
 
-No. A file that includes variations leaves out the hidden originals and lists each item once, as its variation. The variation has its original's full name, unless you chose WP All Export's default variation title. Files of parent products only are not changed.
+Not WooCommerce's own CSV export or WP All Export. When variations are included, each item is listed once and the hidden original is left out. Products you pick by hand in WooCommerce's export are exported as picked. In WP All Export files each variation has its original's full name, unless you chose the default variation title there. Other exports and product feeds may read hidden products too: if yours lists both, use **Trash originals**.
 
 = What happens to existing orders, reviews and links? =
 
-Past orders aren't changed. Refunding one puts the stock back on the variation you sell now, and Order again adds that variation while the original is in the Trash. An original's old URL redirects (301) to its variation's own link: the variable product's URL with that variation's options added, such as `?attribute_color=Black`. WooCommerce uses those to preselect the options on the product page, so shoppers usually land on the right variant, though some themes ignore them. Originals that are still hidden are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's) while the variable product is published, so it doesn't list addresses that only redirect. Reviews move to the variable product when the originals move to the Trash.
+Past orders aren't changed. Refunding one puts the stock back on the variation you sell now, and Order again adds that variation to the cart. An original's old URL redirects (301) to its variation's own link: the variable product's URL with that variation's options added, such as `?attribute_color=Black`. WooCommerce uses those to preselect the options on the product page, so shoppers usually land on the right variant, though some themes ignore them. Originals that are still hidden are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's) while the variable product is published, so it doesn't list addresses that only redirect. Reviews move to the variable product when the originals move to the Trash.
 
 If you later make every variation of a variable product simple, the variable product moves to the Trash and its old link, and each variant link, redirects to the new simple products.
 
@@ -217,6 +217,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.3 =
+* WooCommerce's product CSV export lists each converted product's items once, instead of also listing the hidden originals.
+* Exports no longer list the disabled variation left by Make simple, or the hidden variable product after a split.
+* Developers: filter `varconv_export_as_simple` for WP All Export files that read as if every variation were a simple product.
 
 = 1.14.2 =
 * WP All Export files that include variations list each combined product's items once, under their full names, instead of also listing the hidden originals.

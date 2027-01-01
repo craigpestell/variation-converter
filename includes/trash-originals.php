@@ -315,7 +315,37 @@ function varconv_order_item_product( $product, $item ) {
 	return $variation_id ? ( wc_get_product( $variation_id ) ?: $product ) : $product;
 }
 
-// An old "Add to cart" link, or Order again on an old order: adds the variation sold now.
+/*
+ * Order again on such an order. WooCommerce puts the line's product and variation IDs in the cart as they are, so for
+ * that request the line gives the combined product's and the variation's.
+ */
+add_filter( 'woocommerce_order_item_get_product_id', 'varconv_order_again_id', 10, 2 );
+add_filter( 'woocommerce_order_item_get_variation_id', 'varconv_order_again_id', 10, 2 );
+function varconv_order_again_id( $value, $item ) {
+	static $busy = false;
+	if ( $busy || ! isset( $_GET['order_again'] ) || ! $item instanceof WC_Order_Item_Product ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only says which request this is; WooCommerce checks its nonce.
+		return $value;
+	}
+	$busy = true;
+	$variation_id = $item->get_variation_id() ? 0 : varconv_variation_for( (int) wc_get_order_item_meta( $item->get_id(), '_product_id' ) );
+	$busy = false;
+	if ( ! $variation_id ) {
+		return $value;
+	}
+	return 'woocommerce_order_item_get_variation_id' === current_filter() ? $variation_id : (int) wp_get_post_parent_id( $variation_id );
+}
+
+// The old line has no options on it; the cart shows the variation's.
+add_filter( 'woocommerce_add_order_again_cart_item', 'varconv_order_again_options' );
+function varconv_order_again_options( $cart_item ) {
+	$product = $cart_item['data'] ?? null;
+	if ( $product instanceof WC_Product_Variation && empty( $cart_item['variation'] ) && '' !== (string) $product->get_meta( VARCONV_TWIN_META ) ) {
+		$cart_item['variation'] = $product->get_variation_attributes();
+	}
+	return $cart_item;
+}
+
+// An old "Add to cart" link (?add-to-cart=ID) adds the variation sold now.
 add_filter( 'woocommerce_add_to_cart_product_id', 'varconv_add_to_cart_id' );
 function varconv_add_to_cart_id( $product_id ) {
 	$id = (int) $product_id;
