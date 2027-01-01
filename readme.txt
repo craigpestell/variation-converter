@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.14.3
+Stable tag: 1.15.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -217,6 +217,12 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.15.0 =
+* Combining now moves the original products to the Trash and keeps the plugin's own copy of each, so Undo and Make simple work even after the Trash is emptied. Originals used in a grouped product, a Product Bundles bundle or a menu stay hidden instead, as does everything when the site's Trash is turned off.
+* Orders from before a combine: their lines resolve to the variation sold now, so refunds restock it and Order again works.
+* Combines made before this version keep their hidden originals; History's Trash originals saves a copy first.
+* Developers: filter `varconv_trash_after_combine`, action `varconv_original_restored`, `wp varconv restore-original`, and the `VARCONV_REMOVE_COPIES` constant for uninstall.
 
 = 1.14.3 =
 * WooCommerce's product CSV export lists each converted product's items once, instead of also listing the hidden originals.
