@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.16.0
+Stable tag: 1.16.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -217,6 +217,9 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.16.1 =
+* The Live Preview demo store has a Variation Converter link in the admin bar, on the store and in wp-admin, and keeps the "1" bubble on its menu item, so visitors who leave the page can find it again. This comes from a small demo-only plugin; nothing in Variation Converter itself changed.
 
 = 1.16.0 =
 * Split now moves the variable product to the Trash and keeps the plugin's own copy of it and its variations for Undo. Its reviews move to the first new product.
