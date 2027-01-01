@@ -80,6 +80,8 @@ Each new product takes its variation's SKU, prices, sale dates, stock, weight, d
 
 You can't split a variation set to "Any" for an attribute (for example "Any Size"). Give it a specific value first. A variable product that the plugin made by combining offers Undo instead of a split, so you get your original products back.
 
+**Make simple** takes only some variations out and keeps the rest variable: check them and click **Make checked simple, keep the rest**, or use **Make simple product** on a variation in the product's Variations tab. The variation moves to the Trash with a copy kept, as originals do after a combine. Undo puts it back, its old link leads to the simple product, and a refund of a past order restocks the simple product.
+
 The new simple products aren't suggested as groups on the Combine tab, since they came from one product, but you can combine them again by hand: search for them on the Combine tab (they show under **Products not in a group**), use the Products list bulk action, or add them to a combined product. While any of them is in another variable product, the split stays in History without Undo; undo that product first, then the split.
 
 ## Undo a conversion
