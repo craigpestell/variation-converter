@@ -67,7 +67,7 @@ function varconv_made_simple_url( int $parent_id, array $query ): string {
 	if ( ! $parent instanceof WC_Product_Variable ) {
 		return '';
 	}
-	return varconv_made_simple_redirect( varconv_made_simple_target( array_map( 'intval', $parent->get_children() ), $chosen, false ), $parent_id );
+	return varconv_made_simple_redirect( varconv_made_simple_target( array_merge( array_map( 'intval', $parent->get_children() ), varconv_trashed_made_simple( $parent_id ) ), $chosen, false ), $parent_id );
 }
 
 /**
@@ -131,8 +131,8 @@ function varconv_made_simple_target( array $children, array $chosen, bool $first
 	$target = 0;
 	$fallback = 0;
 	foreach ( $children as $child ) {
-		$variation = wc_get_product( $child );
-		if ( ! $variation instanceof WC_Product_Variation ) {
+		$attributes = varconv_variation_options( $child );
+		if ( null === $attributes ) {
 			continue;
 		}
 		// Still made simple, or since combined again (the simple product's page then sends shoppers on to its variation).
@@ -141,7 +141,6 @@ function varconv_made_simple_target( array $children, array $chosen, bool $first
 		if ( $live && ! $fallback ) {
 			$fallback = $simple;
 		}
-		$attributes = $variation->get_variation_attributes();
 		if ( ! $chosen || count( $attributes ) !== count( $chosen ) ) {
 			continue;
 		}
@@ -150,7 +149,7 @@ function varconv_made_simple_target( array $children, array $chosen, bool $first
 				continue 2;
 			}
 		}
-		if ( 'publish' === $variation->get_status() ) {
+		if ( 'publish' === get_post_status( $child ) ) {
 			return 0;
 		}
 		if ( $live ) {

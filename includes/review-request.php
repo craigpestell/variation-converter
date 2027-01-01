@@ -24,7 +24,7 @@ const VARCONV_REVIEW_URL = 'https://wordpress.org/support/plugin/variation-conve
  * variations made simple (one each, however many variations).
  */
 function varconv_review_count(): int {
-	$parents = array_map( static fn( $id ) => (int) wp_get_post_parent_id( (int) get_post_meta( $id, VARCONV_TAKEN_META, true ) ), varconv_taken_list() );
+	$parents = array_map( static fn( $id ) => varconv_variation_parent( (int) get_post_meta( $id, VARCONV_TAKEN_META, true ) ), varconv_taken_list() );
 	return count( array_unique( array_merge( varconv_created(), varconv_split_list(), array_filter( $parents ) ) ) );
 }
 

@@ -18,7 +18,7 @@ function varconv_rest_history_routes(): void {
 function varconv_history_products_html( int $id, string $kind, array $originals ): string {
 	if ( 'taken' === $kind ) {
 		$variation = (int) get_post_meta( $id, VARCONV_TAKEN_META, true );
-		$parent = (int) wp_get_post_parent_id( $variation );
+		$parent = varconv_variation_parent( $variation );
 		if ( $parent && varconv_taken_all( $parent ) ) {
 			return esc_html( sprintf(
 				/* translators: %s: variable product name. */
@@ -27,8 +27,11 @@ function varconv_history_products_html( int $id, string $kind, array $originals 
 			) );
 		}
 		return wp_kses_post( sprintf(
-			/* translators: %s: link to the variable product. */
-			__( 'Made from a variation of %s, which is disabled there.', 'variation-converter-for-woocommerce' ),
+			'private' === get_post_status( $variation )
+				/* translators: %s: link to the variable product. */
+				? __( 'Made from a variation of %s, which is disabled there.', 'variation-converter-for-woocommerce' )
+				/* translators: %s: link to the variable product. */
+				: __( 'Made from a variation of %s, which is no longer there. Undo puts it back.', 'variation-converter-for-woocommerce' ),
 			$parent ? sprintf( '<a href="%s">%s</a>', esc_url( (string) get_edit_post_link( $parent ) ), esc_html( get_post_field( 'post_title', $parent, 'raw' ) ) ) : esc_html__( 'a variable product that no longer exists', 'variation-converter-for-woocommerce' )
 		) );
 	}

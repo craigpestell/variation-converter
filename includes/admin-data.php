@@ -289,14 +289,14 @@ function varconv_taken_notice_html( int $count, int $made, int $removed = 0 ): s
 	if ( 1 === $count && $made ) {
 		return sprintf(
 			/* translators: 1: link to the simple product, 2: link to the History tab. */
-			__( 'Made %1$s a simple product. Its variation is disabled; Undo is in <a href="%2$s">History</a>.', 'variation-converter-for-woocommerce' ),
+			__( 'Made %1$s a simple product. Its variation left the variable product; Undo in <a href="%2$s">History</a> puts it back.', 'variation-converter-for-woocommerce' ),
 			sprintf( '<a href="%s">%s</a>', esc_url( (string) get_edit_post_link( $made ) ), esc_html( get_post_field( 'post_title', $made, 'raw' ) ) ),
 			esc_url( $history )
 		);
 	}
 	return sprintf(
 		/* translators: 1: number of simple products, 2: link to the History tab. */
-		_n( 'Made %1$d variation a simple product. It is disabled in the variable product; Undo is in <a href="%2$s">History</a>.', 'Made %1$d variations simple products. They are disabled in the variable product; Undo is in <a href="%2$s">History</a>.', $count, 'variation-converter-for-woocommerce' ),
+		_n( 'Made %1$d variation a simple product. It left the variable product; Undo in <a href="%2$s">History</a> puts it back.', 'Made %1$d variations simple products. They left the variable product; Undo in <a href="%2$s">History</a> puts them back.', $count, 'variation-converter-for-woocommerce' ),
 		$count,
 		esc_url( $history )
 	);

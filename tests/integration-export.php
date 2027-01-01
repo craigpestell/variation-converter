@@ -173,7 +173,9 @@ try {
 	exported( $all );
 	check( $read, $expected, 'as simple: from the copy' );
 	varconv_copy_restore( $keys[0] );
-	check( varconv_copy_read( $keys[0] )['post'], $kept['post'], 'and it can still be rebuilt' );
+	// The modified date is when WooCommerce last wrote it, which a rebuild does.
+	$same = static fn( $copy ) => array_diff_key( $copy['post'], array( 'post_modified' => 1, 'post_modified_gmt' => 1 ) );
+	check( $same( varconv_copy_read( $keys[0] ) ), $same( $kept ), 'and it can still be rebuilt' );
 	check( get_post_meta( $red, '_vc_private', true ), '', 'nothing changes outside the rows' );
 	remove_filter( 'varconv_export_as_simple', '__return_true' );
 	wp_delete_term( $cat, 'product_cat' );
