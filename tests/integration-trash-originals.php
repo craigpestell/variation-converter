@@ -3,7 +3,8 @@
  * Trash originals after a combine, against a real WordPress + WooCommerce with the plugin active:
  *   wp eval-file tests/integration-trash-originals.php
  * Reviews move to the variable product and back, old URLs keep redirecting (also once deleted for good), Undo and
- * Make simple restore originals from the Trash, and Undo refuses once one is deleted for good.
+ * Make simple restore originals from the Trash, and Undo refuses once one is deleted for good without a copy
+ * (integration-copies.php covers the copies).
  * Makes its own test products and deletes them at the end. Run it on a test site, not a live store.
  */
 if ( ! defined( 'ABSPATH' ) || ! function_exists( 'varconv_trash_originals' ) ) {
@@ -32,6 +33,8 @@ $tag = 'VCT' . wp_rand( 1000, 9999 );
 $cleanup = array();
 $parents = array();
 try {
+	// Combines from before originals went to the Trash, and stores that turn that off, keep them hidden.
+	add_filter( 'varconv_trash_after_combine', '__return_empty_array' );
 	$make = static function ( string $name, array $labels ) use ( $tag, &$cleanup ): array {
 		$ids = array();
 		foreach ( $labels as $i => $label ) {
@@ -68,13 +71,13 @@ try {
 	$parent_id = $parents[] = varconv_create( 'VC Trash Candle', 'Scent', $ids );
 	$base = (string) get_permalink( $parent_id );
 	$sep = str_contains( $base, '?' ) ? '&' : '?';
-	check( varconv_originals( $parent_id ), array( 'hidden' => $keys, 'trash' => array(), 'gone' => array() ), 'both originals hidden after combine' );
+	check( varconv_originals( $parent_id ), array( 'hidden' => $keys, 'trash' => array(), 'saved' => array(), 'gone' => array() ), 'both originals hidden after combine' );
 	check( varconv_trashed_original_url( $slugs[0] ), '', 'no slug redirect before trashing' );
 
 	// 2. Trash originals.
 	check( varconv_trash_originals( $parent_id ), 2, 'two moved to the Trash' );
 	check( get_post_status( $keys[0] ), 'trash', 'first original in the Trash' );
-	check( varconv_originals( $parent_id ), array( 'hidden' => array(), 'trash' => $keys, 'gone' => array() ), 'both in the Trash' );
+	check( varconv_originals( $parent_id ), array( 'hidden' => array(), 'trash' => $keys, 'saved' => array(), 'gone' => array() ), 'both in the Trash' );
 	check( (int) get_comment( $r0 )->comment_post_ID, $parent_id, 'review moved to the variable product' );
 	check( get_comment( $r0 )->comment_approved, '1', 'moved review still approved' );
 	check( (int) wc_get_product( $parent_id )->get_review_count(), 2, 'variable product counts both reviews' );
@@ -120,10 +123,11 @@ try {
 	$parents = array();
 	check( get_post_status( $keys[0] ), 'publish', 'published after a later Undo' );
 
-	// 5. Deleted for good: the old URL still redirects, and Undo refuses.
+	// 5. Deleted for good with no copy, as before the plugin kept them: the old URL still redirects, and Undo refuses.
 	$parent_id = $parents[] = varconv_create( 'VC Trash Candle', 'Scent', $ids );
 	varconv_trash_originals( $parent_id );
 	wp_delete_post( $keys[0], true );
+	varconv_copy_delete( $keys[0] );
 	check( varconv_originals( $parent_id )['gone'], array( $keys[0] ), 'deleted original reported' );
 	check( varconv_trashed_original_url( $slugs[0] ), $base . $sep . 'attribute_scent=Sea%20Salt', 'redirect survives deleting for good' );
 	throws( static fn() => varconv_undo( $parent_id ), 'can no longer be undone', 'Undo refuses once an original is gone' );

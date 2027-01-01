@@ -34,6 +34,8 @@ $cleanup = array();
 $parents = array();
 $count = VARCONV_JOB_BATCH + 3;
 try {
+	// Combines from before originals went to the Trash, and stores that turn that off, keep them hidden.
+	add_filter( 'varconv_trash_after_combine', '__return_empty_array' );
 	delete_option( VARCONV_JOB_OPTION );
 	as_unschedule_all_actions( VARCONV_JOB_HOOK );
 	// More combines than one batch, two originals each.

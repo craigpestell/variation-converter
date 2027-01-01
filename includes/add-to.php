@@ -3,7 +3,7 @@
  * Add to a combined product: makes simple products the scan did not group (another SKU, or no SKU at all) into new
  * variations of a variable product Combine already made, as Combine would have if they had been picked with it.
  *
- * Each product joins the combine: it is hidden, gets the combine's markers (_varconv_collection_parent,
+ * Each product joins the combine: it is hidden and then moved to the Trash (trash-originals.php), gets the combine's markers (_varconv_collection_parent,
  * _varconv_collection_hidden) and is added to the variable product's _varconv_collection list, so its old page
  * redirects to its variant, Undo of the combined product in History brings it back with the others, and Make simple
  * on its variation takes just that one back out. Only variable products made here can take products, since only
@@ -131,11 +131,11 @@ function varconv_add_target_problem( $parent ): string {
  * @param WC_Product|false|null $product
  */
 function varconv_add_problem( $product ): string {
+	if ( $product && $product->get_meta( VARCONV_PARENT_META ) ) {
+		return __( 'It is already in a combined product.', 'variation-converter-for-woocommerce' );
+	}
 	if ( ! $product || ! $product->is_type( 'simple' ) || ! varconv_status_ok( $product->get_status() ) ) {
 		return __( 'Only published, private, pending or draft simple products can be added.', 'variation-converter-for-woocommerce' );
-	}
-	if ( $product->get_meta( VARCONV_PARENT_META ) ) {
-		return __( 'It is already in a combined product.', 'variation-converter-for-woocommerce' );
 	}
 	return '';
 }
@@ -342,9 +342,10 @@ function varconv_add_to( int $parent_id, array $members ): array {
 	 * Fires after simple products were added to a combined product as new variations.
 	 *
 	 * @param int   $parent_id  The variable product.
-	 * @param int[] $simple_ids The products added, now hidden.
+	 * @param int[] $simple_ids The products added, now hidden; they go to the Trash after this.
 	 */
 	do_action( 'varconv_added_to', $parent_id, $ids );
+	varconv_trash_after_combine( $parent_id, $ids );
 	return $made;
 }
 

@@ -137,7 +137,7 @@ function varconv_made_simple_target( array $children, array $chosen, bool $first
 		}
 		// Still made simple, or since combined again (the simple product's page then sends shoppers on to its variation).
 		$simple = varconv_taken_simple( $child ) ?: varconv_taken_was( $child );
-		$live = $simple && 'publish' === get_post_status( $simple );
+		$live = $simple && ( 'product_variation' === get_post_type( $simple ) ? '' !== varconv_variant_url( $simple ) && 'publish' === get_post_status( wp_get_post_parent_id( $simple ) ) : 'publish' === get_post_status( $simple ) );
 		if ( $live && ! $fallback ) {
 			$fallback = $simple;
 		}
@@ -170,10 +170,11 @@ function varconv_made_simple_redirect( int $target, int $parent_id ): string {
 	 * the variable product instead.
 	 *
 	 * @param string $url       The simple product's URL.
-	 * @param int    $simple_id The simple product.
+	 * @param int    $simple_id The simple product, or its new variation once it was combined again.
 	 * @param int    $parent_id The variable product.
 	 */
-	return (string) apply_filters( 'varconv_made_simple_redirect_url', (string) get_permalink( $target ), $target, $parent_id );
+	$url = 'product_variation' === get_post_type( $target ) ? varconv_variant_url( $target ) : (string) get_permalink( $target );
+	return (string) apply_filters( 'varconv_made_simple_redirect_url', $url, $target, $parent_id );
 }
 
 /**

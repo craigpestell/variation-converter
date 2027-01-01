@@ -15,7 +15,7 @@ Convert simple products to variable products in WooCommerce, in bulk: merge one-
 
 Many WooCommerce stores end up with one simple product per color or size: "Classic Tee Black", "Classic Tee Blue", "Classic Tee Red". Shoppers scroll past three listings where there should be one, and you keep three products in sync by hand.
 
-Variation Converter converts simple to variable products in WooCommerce. It merges them into one product, "Classic Tee", with a Black, Blue and Red variation, and each variation keeps its original's SKU, price, stock and image. The originals are hidden, not deleted, and Undo puts everything back.
+Variation Converter converts simple to variable products in WooCommerce. It merges them into one product, "Classic Tee", with a Black, Blue and Red variation, and each variation keeps its original's SKU, price, stock and image. The originals move to the Trash, the plugin keeps a full copy of each, and Undo puts everything back.
 
 It finds the products that belong together for you, so you can combine products into variations one at a time or bulk convert a whole catalog, such as one imported from a supplier feed or CSV with a separate product for every size and color.
 
@@ -52,7 +52,7 @@ Nothing changes in your store until that last click. The **History** tab can und
 
 **Safe to try**
 
-* **Nothing is deleted.** The products you convert from are hidden from your shop and search. Their orders, reviews and links stay as they were.
+* **Nothing is lost.** When you combine products, the originals move to the Trash and the plugin keeps a full copy of each, so each SKU is in your store once and Undo still works after the Trash is emptied. Past orders aren't changed, reviews move to the new product and old links redirect.
 * **One-click Undo,** one conversion at a time or many at once from **History**.
 * **All or nothing.** If WooCommerce fails to save any part of a variable product, the partial product is removed and your catalog is left as it was.
 
@@ -83,7 +83,7 @@ A variable product the plugin made offers Undo instead of Split, so you get your
 = For developers =
 
 * WP-CLI: `wp varconv combine` creates the suggested groups (with `--dry-run`), and `wp varconv undo` reverses a conversion. Run `wp help varconv` for the options.
-* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave WP All Export files as they are) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
+* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_trash_after_combine` (which originals go to the Trash after a combine; return an empty array to keep them all hidden), `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave WP All Export files as they are) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
 * Source, issues and pull requests on [GitHub](https://github.com/craigpestell/variation-converter).
 
 == Installation ==
@@ -112,9 +112,17 @@ Yes. The plugin scans your catalog and suggests every group of products that loo
 
 = Will this delete my products? =
 
-No. The products you convert from are hidden from your shop and search results, not deleted, and Undo shows them again. Deleting the plugin doesn't change your products either.
+Combining moves the original simple products to the Trash, after saving a full copy of each in the plugin's own table: its text, prices, categories, tags, images and custom fields, including those other plugins add. WordPress empties the Trash after 30 days, and Undo then rebuilds the products from the copies, with their old IDs. Reviews move to the variable product, and Undo moves them back. The one thing a copy can't hold is data another plugin keeps about a product in its own database tables.
 
-Once you're sure you'll keep a combined product, you can choose **Trash originals** on its History row to move the hidden originals to the Trash. Their reviews move to the variable product and their old links keep redirecting. Undo restores them while they're in the Trash; after the Trash is emptied, that combine can no longer be undone.
+A few originals stay hidden instead: those in a grouped product, a Product Bundles bundle or a menu, which would lose them, and all of them if your site has the Trash turned off.
+
+Splitting hides the variable product and deletes nothing.
+
+Deleting the plugin doesn't change your products, and it leaves the copies in the database in case you install it again. To remove them too, add `define( 'VARCONV_REMOVE_COPIES', true );` to wp-config.php before you delete the plugin.
+
+= I combined products before the plugin moved originals to the Trash. What happens to those? =
+
+Nothing, until you choose. Their originals stay hidden. To move them, check the rows in **History** and choose **Move originals to Trash**, or use **Trash originals** on one row. Each gets a copy first, so Undo keeps working. Originals you deleted before the plugin kept copies can't be rebuilt.
 
 = Will WP All Export list my products twice? =
 
@@ -122,7 +130,7 @@ No. A file that includes variations leaves out the hidden originals and lists ea
 
 = What happens to existing orders, reviews and links? =
 
-Past orders still point to the original products. An original's old URL redirects (301) to its variation's own link: the variable product's URL with that variation's options added, such as `?attribute_color=Black`. WooCommerce uses those to preselect the options on the product page, so shoppers usually land on the right variant, though some themes ignore them. While the variable product is published, the originals are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's), so it doesn't list addresses that only redirect. Reviews stay on the original products and aren't copied, until you use **Trash originals**, which moves them to the variable product.
+Past orders aren't changed. Refunding one puts the stock back on the variation you sell now, and Order again adds that variation while the original is in the Trash. An original's old URL redirects (301) to its variation's own link: the variable product's URL with that variation's options added, such as `?attribute_color=Black`. WooCommerce uses those to preselect the options on the product page, so shoppers usually land on the right variant, though some themes ignore them. Originals that are still hidden are left out of the XML sitemap (WordPress's own, Yoast SEO's and Rank Math's) while the variable product is published, so it doesn't list addresses that only redirect. Reviews move to the variable product when the originals move to the Trash.
 
 If you later make every variation of a variable product simple, the variable product moves to the Trash and its old link, and each variant link, redirects to the new simple products.
 
@@ -162,7 +170,7 @@ Yes. The attribute name and every label are only suggestions. Edit them before y
 
 = Why are there two products with the same SKU after a conversion? =
 
-The originals are kept, hidden, so Undo can restore everything exactly. Each SKU is on the hidden original and on its variation. Once you're sure you'll keep the variable product, you can delete the hidden originals yourself.
+That combine was made before the plugin moved originals to the Trash, or its originals are in a grouped product, bundle or menu. Each SKU is then on the hidden original and on its variation, and a supplier import that matches products by SKU can update the hidden one instead of the one you sell. In **History**, choose **Trash originals** to leave each SKU on its variation only. Undo still works.
 
 = How do I change a variation's stock in Quick Edit? =
 

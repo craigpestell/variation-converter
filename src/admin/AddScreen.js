@@ -93,8 +93,8 @@ export default function AddScreen( { query } ) {
 					{ sprintf(
 						/* translators: %d: number of products. */
 						_n(
-							'Choose the combined product to add %d product to. It becomes a variation, and is hidden as Combine hides its products.',
-							'Choose the combined product to add these %d products to. Each becomes a variation, and is hidden as Combine hides its products.',
+							'Choose the combined product to add %d product to. It becomes a variation, and leaves the shop as a product of its own.',
+							'Choose the combined product to add these %d products to. Each becomes a variation, and leaves the shop as a product of its own.',
 							count,
 							'variation-converter-for-woocommerce'
 						),

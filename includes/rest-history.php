@@ -47,6 +47,13 @@ function varconv_history_products_html( int $id, string $kind, array $originals 
 			count( $originals['trash'] )
 		) ) . '</span>';
 	}
+	if ( $originals['saved'] ) {
+		$html .= '<br><span class="varconv-muted">' . esc_html( sprintf(
+			/* translators: %d: number of simple products. */
+			_n( '%d deleted from the Trash. Undo rebuilds it from the copy Variation Converter keeps.', '%d deleted from the Trash. Undo rebuilds them from the copies Variation Converter keeps.', count( $originals['saved'] ), 'variation-converter-for-woocommerce' ),
+			count( $originals['saved'] )
+		) ) . '</span>';
+	}
 	$taken_by = 'split' === $kind ? varconv_split_taken_by( $id ) : array();
 	if ( $taken_by ) {
 		$html .= '<br><span class="varconv-muted">' . wp_kses_post( sprintf(
@@ -58,7 +65,7 @@ function varconv_history_products_html( int $id, string $kind, array $originals 
 	if ( $originals['gone'] ) {
 		$html .= '<br><span class="varconv-muted">' . esc_html( sprintf(
 			/* translators: %d: number of simple products. */
-			_n( '%d deleted from the Trash, so this can no longer be undone.', '%d deleted from the Trash, so this can no longer be undone.', count( $originals['gone'] ), 'variation-converter-for-woocommerce' ),
+			_n( '%d was deleted before Variation Converter kept copies, so this can no longer be undone.', '%d were deleted before Variation Converter kept copies, so this can no longer be undone.', count( $originals['gone'] ), 'variation-converter-for-woocommerce' ),
 			count( $originals['gone'] )
 		) ) . '</span>';
 	}
@@ -90,7 +97,7 @@ function varconv_rest_history( WP_REST_Request $request ): array {
 	$items = array();
 	foreach ( array_slice( $rows, ( $page - 1 ) * VARCONV_PER_PAGE, VARCONV_PER_PAGE ) as $r ) {
 		$id = (int) $r['id'];
-		$originals = 'combined' === $r['kind'] ? varconv_originals( $id ) : array( 'hidden' => array(), 'trash' => array(), 'gone' => array() );
+		$originals = 'combined' === $r['kind'] ? varconv_originals( $id ) : array( 'hidden' => array(), 'trash' => array(), 'saved' => array(), 'gone' => array() );
 		$items[] = array_merge( varconv_rest_product( $id ), array(
 			'kind'         => $r['kind'],
 			'productsHtml' => varconv_history_products_html( $id, $r['kind'], $originals ),
@@ -195,7 +202,7 @@ function varconv_rest_history_trash( WP_REST_Request $request ): array {
 	}
 	$html = esc_html( sprintf(
 		/* translators: %d: number of simple products moved to the Trash. */
-		_n( 'Moved %d original simple product to the Trash. Its reviews are on the variable product now, and its old page redirects there. Undo restores it while it is in the Trash.', 'Moved %d original simple products to the Trash. Their reviews are on the variable product now, and their old pages redirect there. Undo restores them while they are in the Trash.', $result['products'], 'variation-converter-for-woocommerce' ),
+		_n( 'Moved %d original simple product to the Trash. Its reviews are on the variable product now, and its old page redirects there. Undo brings it back, even after the Trash is emptied.', 'Moved %d original simple products to the Trash. Their reviews are on the variable product now, and their old pages redirect there. Undo brings them back, even after the Trash is emptied.', $result['products'], 'variation-converter-for-woocommerce' ),
 		$result['products']
 	) );
 	if ( $result['skipped'] ) {

@@ -7,7 +7,7 @@
  *   _varconv_collection_parent  on each source: the variable product made from it
  *   _varconv_collection_hidden  on each source: its catalog visibility before it was hidden
  * The variations reuse the sources' SKUs, prices, stock and images (same attachments), so each SKU exists twice
- * (the hidden simple product and the variation) while the sources are kept for Undo.
+ * (the simple product and the variation) while the sources are kept, hidden or in the Trash, for Undo.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -149,11 +149,11 @@ function varconv_products_by_id( array $ids ): array {
 /** Why this product cannot be combined, as varconv_products() picks them, or '' when it can. */
 function varconv_combine_problem( int $id ): string {
 	$product = wc_get_product( $id );
+	if ( $product && $product->get_meta( VARCONV_PARENT_META ) ) {
+		return __( 'Already in a combined product.', 'variation-converter-for-woocommerce' );
+	}
 	if ( ! $product || ! $product->is_type( 'simple' ) || ! varconv_status_ok( $product->get_status() ) ) {
 		return __( 'Not a published, private, pending or draft simple product.', 'variation-converter-for-woocommerce' );
-	}
-	if ( $product->get_meta( VARCONV_PARENT_META ) ) {
-		return __( 'Already in a combined product.', 'variation-converter-for-woocommerce' );
 	}
 	if ( '' === trim( (string) $product->get_sku( 'edit' ) ) ) {
 		return __( 'No SKU; Combine needs one ("Add to a combined product" does not).', 'variation-converter-for-woocommerce' );
@@ -242,7 +242,7 @@ function varconv_created(): array {
  * Makes a variable product from simple products: one variation per member, in the order given, with the
  * member's SKU, prices, stock, weight and image, and the rest varconv_copy_to_variation() copies. The product takes the first member's descriptions, categories,
  * tags and other taxonomies, but no SKU of its own, and is dated just after its newest member so the shop order
- * barely moves. The members are then hidden from the catalog and search.
+ * barely moves. The members are then hidden from the catalog and search, and moved to the Trash (trash-originals.php).
  *
  * @param array<int,string> $members Simple product ID => variant label.
  * @param int[] $categories Product categories for the new product, each one of the members'; none takes the first
@@ -278,7 +278,7 @@ function varconv_create_grid( string $name, string $group_attribute, string $att
  * shipping class where they differ from the variable product's, and its public custom fields (meta keys that don't
  * start with an underscore, such as a barcode plugin's). A variation can't hold a name, short description,
  * categories, tags, gallery, attributes, upsells or reviews; those stay with the variable product, and the simple
- * product keeps them all for Undo.
+ * product, or its copy (copies.php), keeps them all for Undo.
  *
  * @param WC_Product $simple The simple product.
  * @param WC_Product_Variation $variation The new, unsaved variation.
@@ -486,6 +486,7 @@ function varconv_make( string $name, array $attribute_names, array $members, arr
 	varconv_reindex( array_merge( array( $parent_id ), array_map( static fn( $s ) => $s[0]->get_id(), $sources ) ) );
 	wc_delete_product_transients( $parent_id );
 	delete_transient( VARCONV_SCAN_TRANSIENT );
+	varconv_trash_after_combine( $parent_id, array_map( static fn( $s ) => $s[0]->get_id(), $sources ) );
 	return $parent_id;
 }
 
@@ -513,8 +514,8 @@ function varconv_undo( int $parent_id ): int {
 		/* translators: %d: product ID. */
 		throw new RuntimeException( esc_html( sprintf( __( 'Product %d was not made by Variation Converter.', 'variation-converter-for-woocommerce' ), $parent_id ) ) );
 	}
-	// Originals moved to the Trash (Trash originals) come back first; once deleted for good, the variation is the only
-	// copy of that product, and deleting it would lose the product.
+	// Originals in the Trash come back first, and those deleted for good are rebuilt from their copies. One deleted
+	// before the plugin kept copies is refused: the variation is all there is of it, and deleting that would lose it.
 	$originals = varconv_originals( $parent_id );
 	if ( $originals['gone'] ) {
 		throw new RuntimeException( esc_html( sprintf(
@@ -528,6 +529,10 @@ function varconv_undo( int $parent_id ): int {
 			get_post_field( 'post_title', $parent_id, 'raw' ),
 			count( $originals['gone'] )
 		) ) );
+	}
+	// A copy that can't be rebuilt stops here, before anything is deleted.
+	foreach ( $originals['saved'] as $id ) {
+		varconv_copy_restore( $id );
 	}
 	foreach ( $originals['trash'] as $id ) {
 		varconv_untrash_original( $id );

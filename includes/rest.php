@@ -428,11 +428,11 @@ function varconv_created_notice( int $id ): array {
 		'success',
 		wp_kses_post( sprintf(
 			/* translators: 1: edit link, 2: product name, 3: view link. */
-			__( 'Created <a href="%1$s">%2$s</a> (<a href="%3$s">view</a>). Its simple products are now hidden.', 'variation-converter-for-woocommerce' ),
+			__( 'Created <a href="%1$s">%2$s</a> (<a href="%3$s">view</a>).', 'variation-converter-for-woocommerce' ),
 			esc_url( (string) get_edit_post_link( $id ) ),
 			esc_html( get_post_field( 'post_title', $id, 'raw' ) ),
 			esc_url( (string) get_permalink( $id ) )
-		) ),
+		) ) . ' ' . esc_html( varconv_originals_text( $id ) ),
 		array( 'undo' => $id )
 	);
 }
