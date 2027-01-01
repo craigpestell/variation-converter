@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.14.2
+Stable tag: 1.14.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -83,7 +83,7 @@ A variable product the plugin made offers Undo instead of Split, so you get your
 = For developers =
 
 * WP-CLI: `wp varconv combine` creates the suggested groups (with `--dry-run`), and `wp varconv undo` reverses a conversion. Run `wp help varconv` for the options.
-* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave WP All Export files as they are) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
+* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave exports as they are), `varconv_export_as_simple` (return true for WP All Export files that read as if every variation were a simple product) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
 * Source, issues and pull requests on [GitHub](https://github.com/craigpestell/variation-converter).
 
 == Installation ==
@@ -116,9 +116,9 @@ No. The products you convert from are hidden from your shop and search results, 
 
 Once you're sure you'll keep a combined product, you can choose **Trash originals** on its History row to move the hidden originals to the Trash. Their reviews move to the variable product and their old links keep redirecting. Undo restores them while they're in the Trash; after the Trash is emptied, that combine can no longer be undone.
 
-= Will WP All Export list my products twice? =
+= Will exports list my products twice? =
 
-No. A file that includes variations leaves out the hidden originals and lists each item once, as its variation. The variation has its original's full name, unless you chose WP All Export's default variation title. Files of parent products only are not changed.
+Not WooCommerce's own CSV export or WP All Export. When variations are included, each item is listed once and the hidden original is left out. Products you pick by hand in WooCommerce's export are exported as picked. In WP All Export files each variation has its original's full name, unless you chose the default variation title there. Other exports and product feeds may read hidden products too: if yours lists both, use **Trash originals**.
 
 = What happens to existing orders, reviews and links? =
 
@@ -209,6 +209,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.3 =
+* WooCommerce's product CSV export lists each converted product's items once, instead of also listing the hidden originals.
+* Exports no longer list the disabled variation left by Make simple, or the hidden variable product after a split.
+* Developers: filter `varconv_export_as_simple` for WP All Export files that read as if every variation were a simple product.
 
 = 1.14.2 =
 * WP All Export files that include variations list each combined product's items once, under their full names, instead of also listing the hidden originals.
