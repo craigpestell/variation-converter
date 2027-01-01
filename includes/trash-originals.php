@@ -1,10 +1,13 @@
 <?php
 /**
- * Trash originals: after a combine, the merchant can move the hidden simple products a variable product was made from
- * to the Trash. Nothing is deleted for good here: WordPress empties the Trash itself after EMPTY_TRASH_DAYS (30 by
- * default), or the merchant empties it, and the plugin refuses when the Trash is turned off.
+ * Trash originals: once a combine has made its variations, the simple products they came from go to the Trash, so each
+ * SKU is in the store once (varconv_trash_after_combine()). Combines made before the plugin did this keep their hidden
+ * originals until the merchant chooses Trash originals in History. Nothing is deleted for good here: WordPress empties
+ * the Trash itself after EMPTY_TRASH_DAYS (30 by default), or the merchant empties it. Where the Trash is turned off,
+ * originals stay hidden.
  *
  * Before an original goes to the Trash:
+ *   - a copy of it is saved and checked (copies.php); without one it stays where it is;
  *   - its reviews move to the variable product, so they show there and count toward its rating (each keeps the
  *     original's ID in _varconv_review_from, so they can move back);
  *   - its slug is kept in _varconv_old_slug on its variation and on the variable product, so its old page keeps sending
@@ -13,7 +16,8 @@
  *
  * While an original is in the Trash, Undo of the combine and Make simple of its variation restore it from the Trash
  * first, with its reviews. Restoring it from the Trash by hand also takes its reviews back. Once it has been deleted
- * for good, the combine can no longer be undone, since Undo would delete the variation that is now its only copy.
+ * for good, they rebuild it from the copy. Only an original deleted before the plugin kept copies can't come back, and
+ * its combine can't be undone, since Undo would delete the variation that is now all there is of it.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,13 +28,13 @@ const VARCONV_OLD_SLUG_META = '_varconv_old_slug';
 const VARCONV_REVIEW_FROM_META = '_varconv_review_from';
 
 /**
- * The original simple products of a combined variable product, by state: still hidden, in the Trash, or deleted for
- * good (listed in the combine's record but no longer there).
+ * The original simple products of a combined variable product, by state: still hidden, in the Trash, deleted for
+ * good with a copy kept here (saved), or deleted without one (gone).
  *
- * @return array{hidden:int[],trash:int[],gone:int[]}
+ * @return array{hidden:int[],trash:int[],saved:int[],gone:int[]}
  */
 function varconv_originals( int $parent_id ): array {
-	$out = array( 'hidden' => array(), 'trash' => array(), 'gone' => array() );
+	$out = array( 'hidden' => array(), 'trash' => array(), 'saved' => array(), 'gone' => array() );
 	$listed = (array) json_decode( (string) get_post_meta( $parent_id, VARCONV_META, true ), true );
 	$ids = array_values( array_unique( array_merge( array_map( 'intval', $listed ), varconv_members( $parent_id ) ) ) );
 	foreach ( $ids as $id ) {
@@ -43,16 +47,22 @@ function varconv_originals( int $parent_id ): array {
 			$out['hidden'][] = $id;
 		}
 	}
+	if ( $out['gone'] ) {
+		$out['saved'] = array_keys( varconv_copies( $out['gone'] ) );
+		$out['gone'] = array_values( array_diff( $out['gone'], $out['saved'] ) );
+	}
 	return $out;
 }
 
 /**
- * Moves a combined product's hidden originals to the Trash, after moving their reviews to the variable product and
- * keeping their slugs for the redirect.
+ * Moves a combined product's hidden originals to the Trash, after saving a copy of each, moving their reviews to the
+ * variable product and keeping their slugs for the redirect.
  *
+ * @param int[]|null $only Only these of them; null for all.
  * @return int Originals moved to the Trash.
+ * @throws RuntimeException When there is nothing to move, or an original could not be copied; the others are moved.
  */
-function varconv_trash_originals( int $parent_id ): int {
+function varconv_trash_originals( int $parent_id, ?array $only = null ): int {
 	$parent = wc_get_product( $parent_id );
 	if ( ! $parent instanceof WC_Product_Variable || '' === (string) $parent->get_meta( VARCONV_META ) ) {
 		/* translators: %d: product ID. */
@@ -62,23 +72,23 @@ function varconv_trash_originals( int $parent_id ): int {
 		throw new RuntimeException( esc_html__( 'The Trash is turned off on this site (EMPTY_TRASH_DAYS is 0), so the originals would be deleted for good. They were left hidden.', 'variation-converter-for-woocommerce' ) );
 	}
 	$hidden = varconv_originals( $parent_id )['hidden'];
+	$hidden = null === $only ? $hidden : array_values( array_intersect( $hidden, $only ) );
 	if ( ! $hidden ) {
 		/* translators: %s: product name. */
 		throw new RuntimeException( esc_html( sprintf( __( '%s has no hidden originals left.', 'variation-converter-for-woocommerce' ), $parent->get_name( 'edit' ) ) ) );
 	}
-	$twins = array_flip( varconv_twins( $parent_id, $hidden ) );
-	$done = 0;
+	$moved = array();
+	$errors = array();
 	foreach ( $hidden as $id ) {
-		$slug = (string) get_post_field( 'post_name', $id, 'raw' );
-		if ( '' !== $slug ) {
-			add_post_meta( $parent_id, VARCONV_OLD_SLUG_META, $slug );
-			if ( isset( $twins[ $id ] ) ) {
-				update_post_meta( $twins[ $id ], VARCONV_OLD_SLUG_META, $slug );
-			}
+		try {
+			varconv_copy_save( $id, $parent_id );
+		} catch ( RuntimeException $e ) {
+			$errors[] = varconv_message( $e );
+			continue;
 		}
-		varconv_move_reviews( $id, $parent_id );
+		varconv_hand_over( $id, $parent_id );
 		if ( wp_trash_post( $id ) ) {
-			++$done;
+			$moved[] = $id;
 		}
 	}
 	varconv_review_counts( $parent_id );
@@ -90,8 +100,89 @@ function varconv_trash_originals( int $parent_id ): int {
 	 * @param int   $parent_id The variable product.
 	 * @param int[] $ids       The originals.
 	 */
-	do_action( 'varconv_originals_trashed', $parent_id, $hidden );
-	return $done;
+	do_action( 'varconv_originals_trashed', $parent_id, $moved );
+	if ( $errors ) {
+		throw new RuntimeException( esc_html( implode( ' ', $errors ) ) );
+	}
+	return count( $moved );
+}
+
+/**
+ * Hands an original's old address and reviews to its variation and variable product, before it goes. The variation
+ * also gets the original's ID if it was made before the plugin recorded that, as it can't be matched by SKU later.
+ */
+function varconv_hand_over( int $id, int $parent_id ): void {
+	$slug = (string) get_post_meta( $id, '_wp_desired_post_slug', true ) ?: (string) get_post_field( 'post_name', $id, 'raw' );
+	$variation_id = (int) array_search( $id, varconv_twins( $parent_id, array( $id ) ), true );
+	if ( $variation_id ) {
+		update_post_meta( $variation_id, VARCONV_TWIN_META, (string) $id );
+		// A product Make simple once made: the old variant URL it stands for (redirect.php) now leads to this variation.
+		$was = (string) get_post_meta( $id, VARCONV_TAKEN_WAS_META, true );
+		if ( '' !== $was ) {
+			update_post_meta( $variation_id, VARCONV_TAKEN_WAS_META, $was );
+		}
+	}
+	if ( '' !== $slug ) {
+		if ( ! in_array( $slug, get_post_meta( $parent_id, VARCONV_OLD_SLUG_META ), true ) ) {
+			add_post_meta( $parent_id, VARCONV_OLD_SLUG_META, $slug );
+		}
+		if ( $variation_id ) {
+			update_post_meta( $variation_id, VARCONV_OLD_SLUG_META, $slug );
+		}
+	}
+	varconv_move_reviews( $id, $parent_id );
+}
+
+/**
+ * Moves the products a combine just took to the Trash. The combine is already done, so nothing here can fail it: an
+ * original that can't be moved stays hidden, and History offers Trash originals for it.
+ *
+ * @param int[] $ids The simple products just combined.
+ */
+function varconv_trash_after_combine( int $parent_id, array $ids ): void {
+	/**
+	 * Filters which originals go to the Trash right after a combine; the rest stay hidden. Return an empty array to
+	 * keep them all. Products listed in a grouped product, a Product Bundles bundle or a navigation menu are left
+	 * out already, since those would lose them.
+	 *
+	 * @param int[] $ids       The simple products.
+	 * @param int   $parent_id The combined product.
+	 */
+	$ids = array_map( 'intval', (array) apply_filters( 'varconv_trash_after_combine', array_values( array_diff( $ids, varconv_sold_inside( $ids ) ) ), $parent_id ) );
+	if ( ! $ids || ! EMPTY_TRASH_DAYS ) {
+		return;
+	}
+	try {
+		varconv_trash_originals( $parent_id, $ids );
+	} catch ( Throwable $e ) {
+		wc_get_logger()->warning( varconv_message( $e ), array( 'source' => 'variation-converter' ) );
+	}
+}
+
+/**
+ * Those of these products that a grouped product, a bundle (the Product Bundles extension) or a navigation menu lists
+ * by ID. All of them keep working with a hidden product, but drop one in the Trash.
+ *
+ * @param int[] $ids
+ * @return int[]
+ */
+function varconv_sold_inside( array $ids ): array {
+	global $wpdb;
+	$listed = array();
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	foreach ( $wpdb->get_col( "SELECT m.meta_value FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_children' AND p.post_type = 'product' AND p.post_status <> 'trash'" ) as $children ) {
+		$listed = array_merge( $listed, array_map( 'intval', array_filter( (array) maybe_unserialize( $children ), 'is_scalar' ) ) );
+	}
+	$bundles = $wpdb->prefix . 'woocommerce_bundled_items';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $bundles ) ) ) ) {
+		$listed = array_merge( $listed, array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT product_id FROM %i', $bundles ) ) ) );
+	}
+	$listed = array_merge( $listed, array_map( 'intval', $wpdb->get_col(
+		"SELECT o.meta_value FROM {$wpdb->postmeta} o JOIN {$wpdb->postmeta} t ON t.post_id = o.post_id AND t.meta_key = '_menu_item_object' AND t.meta_value = 'product'
+		WHERE o.meta_key = '_menu_item_object_id'"
+	) ) );
+	// phpcs:enable
+	return array_values( array_intersect( array_map( 'intval', $ids ), $listed ) );
 }
 
 /**
@@ -157,10 +248,18 @@ function varconv_original_untrash_status( $status, $post_id, $previous ) {
 add_action( 'untrashed_post', 'varconv_original_untrashed' );
 function varconv_original_untrashed( $post_id ): void {
 	$id = (int) $post_id;
-	$parent_id = (int) get_post_meta( $id, VARCONV_PARENT_META, true );
-	if ( ! $parent_id || 'product' !== get_post_type( $id ) ) {
-		return;
+	if ( 'product' === get_post_type( $id ) && '' !== (string) get_post_meta( $id, VARCONV_PARENT_META, true ) ) {
+		varconv_original_back( $id, (string) get_post_meta( $id, '_wp_desired_post_slug', true ) ?: (string) get_post_field( 'post_name', $id, 'raw' ) );
 	}
+}
+
+/**
+ * An original exists again, from the Trash or from its copy: gives it its reviews and its old address ($slug) back,
+ * and drops the copy.
+ */
+function varconv_original_back( int $id, string $slug ): void {
+	varconv_copy_delete( $id );
+	$parent_id = (int) get_post_meta( $id, VARCONV_PARENT_META, true );
 	$back = get_comments(
 		array(
 			'post_id'    => $parent_id,
@@ -175,15 +274,85 @@ function varconv_original_untrashed( $post_id ): void {
 		varconv_comment_to( (int) $comment_id, $id );
 		delete_comment_meta( (int) $comment_id, VARCONV_REVIEW_FROM_META );
 	}
-	$slug = (string) get_post_meta( $id, '_wp_desired_post_slug', true ) ?: (string) get_post_field( 'post_name', $id, 'raw' );
 	if ( '' !== $slug ) {
 		delete_post_meta( $parent_id, VARCONV_OLD_SLUG_META, $slug );
 		foreach ( varconv_twins( $parent_id, array( $id ) ) as $variation_id => $simple_id ) {
 			delete_post_meta( $variation_id, VARCONV_OLD_SLUG_META );
+			delete_post_meta( $variation_id, VARCONV_TAKEN_WAS_META );
 		}
 	}
 	varconv_review_counts( $id );
 	varconv_review_counts( $parent_id );
+}
+
+/**
+ * The variation that stands for an original by its old ID, whatever state the original is in, or 0. Only one whose
+ * combined product still exists.
+ */
+function varconv_variation_for( int $original_id ): int {
+	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	return $original_id ? (int) $wpdb->get_var( $wpdb->prepare(
+		"SELECT v.ID FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} v ON v.ID = m.post_id AND v.post_type = 'product_variation' AND v.post_status <> 'trash'
+		JOIN {$wpdb->postmeta} c ON c.post_id = v.post_parent AND c.meta_key = %s
+		WHERE m.meta_key = %s AND m.meta_value = %s ORDER BY v.ID DESC LIMIT 1",
+		VARCONV_META,
+		VARCONV_TWIN_META,
+		(string) $original_id
+	) ) : 0;
+}
+
+// An order from before the combine: its line's product is the variation sold now, so a refund puts the stock back where
+// the shop sells it, and the line still has a product once the original is deleted. The order itself isn't changed.
+add_filter( 'woocommerce_order_item_product', 'varconv_order_item_product', 10, 2 );
+function varconv_order_item_product( $product, $item ) {
+	if ( $product && ( ! $product->is_type( 'simple' ) || ! $product->get_meta( VARCONV_PARENT_META ) ) ) {
+		return $product;
+	}
+	// The stored ID: WooCommerce reads it as 0 once the product is deleted.
+	$id = $product ? $product->get_id() : ( $item instanceof WC_Order_Item_Product && ! $item->get_variation_id() ? (int) wc_get_order_item_meta( $item->get_id(), '_product_id' ) : 0 );
+	$variation_id = varconv_variation_for( $id );
+	return $variation_id ? ( wc_get_product( $variation_id ) ?: $product ) : $product;
+}
+
+/*
+ * Order again on such an order. WooCommerce puts the line's product and variation IDs in the cart as they are, so for
+ * that request the line gives the combined product's and the variation's.
+ */
+add_filter( 'woocommerce_order_item_get_product_id', 'varconv_order_again_id', 10, 2 );
+add_filter( 'woocommerce_order_item_get_variation_id', 'varconv_order_again_id', 10, 2 );
+function varconv_order_again_id( $value, $item ) {
+	static $busy = false;
+	if ( $busy || ! isset( $_GET['order_again'] ) || ! $item instanceof WC_Order_Item_Product ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only says which request this is; WooCommerce checks its nonce.
+		return $value;
+	}
+	$busy = true;
+	$variation_id = $item->get_variation_id() ? 0 : varconv_variation_for( (int) wc_get_order_item_meta( $item->get_id(), '_product_id' ) );
+	$busy = false;
+	if ( ! $variation_id ) {
+		return $value;
+	}
+	return 'woocommerce_order_item_get_variation_id' === current_filter() ? $variation_id : (int) wp_get_post_parent_id( $variation_id );
+}
+
+// The old line has no options on it; the cart shows the variation's.
+add_filter( 'woocommerce_add_order_again_cart_item', 'varconv_order_again_options' );
+function varconv_order_again_options( $cart_item ) {
+	$product = $cart_item['data'] ?? null;
+	if ( $product instanceof WC_Product_Variation && empty( $cart_item['variation'] ) && '' !== (string) $product->get_meta( VARCONV_TWIN_META ) ) {
+		$cart_item['variation'] = $product->get_variation_attributes();
+	}
+	return $cart_item;
+}
+
+// An old "Add to cart" link (?add-to-cart=ID) adds the variation sold now.
+add_filter( 'woocommerce_add_to_cart_product_id', 'varconv_add_to_cart_id' );
+function varconv_add_to_cart_id( $product_id ) {
+	$id = (int) $product_id;
+	if ( $id && 'product' === get_post_type( $id ) && '' === (string) get_post_meta( $id, VARCONV_PARENT_META, true ) ) {
+		return $product_id;
+	}
+	return varconv_variation_for( $id ) ?: $product_id;
 }
 
 /** Moves every review (and any other comment) on product $from to product $to, noting where each came from. */

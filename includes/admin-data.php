@@ -68,16 +68,17 @@ function varconv_bulk_summary( int $made, int $skip, int $failed ): string {
 
 /** What Trash originals asks before it moves anything. */
 function varconv_trash_originals_confirm(): string {
-	return __( 'Move the hidden original simple products to the Trash? Their reviews move to the variable product and their old pages keep redirecting to it. Undo works while they are in the Trash; once the Trash is emptied (WordPress does this after 30 days) this combine can no longer be undone.', 'variation-converter-for-woocommerce' );
+	return __( 'Move the hidden original simple products to the Trash? Their reviews move to the variable product and their old pages keep redirecting to it. Variation Converter keeps a copy of each, so Undo works even after the Trash is emptied.', 'variation-converter-for-woocommerce' );
 }
 
-/** Links to products by SKU, or by ID when they have none. */
+/** Links to products by SKU, or by ID when they have none; a deleted product is named without a link. */
 function varconv_product_links( array $ids ): string {
-	return implode( ', ', array_map( static fn( $s ) => sprintf(
-		'<a href="%s">%s</a>',
-		esc_url( (string) get_edit_post_link( (int) $s ) ),
-		esc_html( (string) get_post_meta( (int) $s, '_sku', true ) ?: '#' . (int) $s )
-	), $ids ) );
+	$copies = varconv_copies( array_filter( $ids, static fn( $s ) => ! get_post( (int) $s ) ) );
+	return implode( ', ', array_map( static function ( $s ) use ( $copies ): string {
+		$text = esc_html( ( $copies[ (int) $s ]['sku'] ?? (string) get_post_meta( (int) $s, '_sku', true ) ) ?: '#' . (int) $s );
+		$url = (string) get_edit_post_link( (int) $s );
+		return '' === $url ? $text : sprintf( '<a href="%s">%s</a>', esc_url( $url ), $text );
+	}, $ids ) );
 }
 
 /**
@@ -310,14 +311,24 @@ function varconv_add_url( array $ids, array $args = array() ): string {
 function varconv_added_html( int $id, int $count ): string {
 	return wp_kses_post( sprintf(
 		/* translators: 1: number of products, 2: edit link, 3: product name, 4: view link. */
-		_n( 'Added %1$d product to <a href="%2$s">%3$s</a> (<a href="%4$s">view</a>) as a variation. It is now hidden, and Undo in History gives it back with the others.', 'Added %1$d products to <a href="%2$s">%3$s</a> (<a href="%4$s">view</a>) as variations. They are now hidden, and Undo in History gives them back with the others.', $count, 'variation-converter-for-woocommerce' ),
+		_n( 'Added %1$d product to <a href="%2$s">%3$s</a> (<a href="%4$s">view</a>) as a variation.', 'Added %1$d products to <a href="%2$s">%3$s</a> (<a href="%4$s">view</a>) as variations.', $count, 'variation-converter-for-woocommerce' ),
 		$count,
 		esc_url( (string) get_edit_post_link( $id ) ),
 		esc_html( get_post_field( 'post_title', $id, 'raw' ) ),
 		esc_url( (string) get_permalink( $id ) )
-	) );
+	) ) . ' ' . esc_html( varconv_originals_text( $id ) );
 }
 
+/** Where a combined product's originals are now, for the notice after Combine or Add. */
+function varconv_originals_text( int $id ): string {
+	$originals = varconv_originals( $id );
+	if ( ! $originals['hidden'] ) {
+		return __( 'Its simple products are in the Trash. Undo in History brings them back, even after the Trash is emptied.', 'variation-converter-for-woocommerce' );
+	}
+	return $originals['trash']
+		? __( 'Some of its simple products are in the Trash and the others are hidden. Undo in History brings them all back.', 'variation-converter-for-woocommerce' )
+		: __( 'Its simple products are now hidden. Undo in History brings them back.', 'variation-converter-for-woocommerce' );
+}
 
 /** "Private", "Draft" or "Pending", as Products > All Products shows after a product's name; '' for a published one. */
 function varconv_status_text( int $id ): string {
@@ -387,7 +398,7 @@ function varconv_job_html( array $job ): string {
 	} else {
 		$text .= sprintf(
 			/* translators: 1: number of simple products moved to the Trash, 2: number of conversions they came from. */
-			_n( 'Moved %1$d original simple product to the Trash, from %2$d combined products. Reviews are on the variable products now, and old pages redirect there. Undo restores them while they are in the Trash.', 'Moved %1$d original simple products to the Trash, from %2$d combined products. Reviews are on the variable products now, and old pages redirect there. Undo restores them while they are in the Trash.', $job['products'], 'variation-converter-for-woocommerce' ),
+			_n( 'Moved %1$d original simple product to the Trash, from %2$d combined products. Reviews are on the variable products now, and old pages redirect there. Undo brings them back, even after the Trash is emptied.', 'Moved %1$d original simple products to the Trash, from %2$d combined products. Reviews are on the variable products now, and old pages redirect there. Undo brings them back, even after the Trash is emptied.', $job['products'], 'variation-converter-for-woocommerce' ),
 			$job['products'],
 			$job['made']
 		);

@@ -8,6 +8,10 @@
  * WP All Export the variation gets its own full name. The same goes for the disabled variation Make simple leaves and the variable product a split
  * hides. Files without variations are left alone: there the original is the only row with that SKU.
  * Nothing is stored, so Undo needs no cleanup.
+ *
+ * Combine now moves originals to the Trash, which leaves them out of every export, so leaving hidden ones out is for
+ * combines made before that and for originals that stay hidden (trash-originals.php). The names and the data of an
+ * original come from the product, or from the plugin's copy (copies.php) once it is deleted for good.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -159,11 +163,15 @@ function varconv_export_title( $title ) {
 	if ( ! apply_filters( 'varconv_export_full_titles', true, $id ) ) {
 		return $title;
 	}
-	// The original's name, so the file reads as it did before the combine; once it is deleted for good, the variable
-	// product's name and the options.
+	// The original's name, so the file reads as it did before the combine; when it was deleted without a copy, the
+	// variable product's name and the options.
 	$original = varconv_export_original( $id );
 	if ( $original ) {
 		return (string) get_post_field( 'post_title', $original, 'raw' );
+	}
+	$name = varconv_original_name( $id );
+	if ( '' !== $name ) {
+		return $name;
 	}
 	$parent = wc_get_product( $parent_id );
 	$variation = wc_get_product( $id );
@@ -197,10 +205,10 @@ function varconv_export_original( int $variation_id ): int {
 
 /**
  * The variation whose row is being written in such a file: its ID, its variable product's and its original's (0 when
- * that is gone). Null for any other row, and outside these files.
+ * that is gone), and then the original's copy, if there is one. Null for any other row, and outside these files.
  *
  * @param array|false|null $set Internal: the row to record, or null for none.
- * @return array{id:int,parent:int,original:int}|null
+ * @return array{id:int,parent:int,original:int,copy:?array}|null
  */
 function varconv_export_row( $set = false ): ?array {
 	static $row = null;
@@ -215,7 +223,13 @@ function varconv_export_start_row( $post, $query = null ) {
 	if ( $query instanceof WP_Query && $query->get( 'varconv_export' ) ) {
 		varconv_export_row( null );
 		if ( 'product_variation' === $post->post_type && $post->post_parent ) {
-			varconv_export_row( array( 'id' => (int) $post->ID, 'parent' => (int) $post->post_parent, 'original' => varconv_export_original( (int) $post->ID ) ) );
+			$original = varconv_export_original( (int) $post->ID );
+			varconv_export_row( array(
+				'id'       => (int) $post->ID,
+				'parent'   => (int) $post->post_parent,
+				'original' => $original,
+				'copy'     => $original ? null : varconv_copy_data( varconv_copied_original( (int) $post->ID ) ),
+			) );
 		}
 	}
 }
@@ -246,6 +260,9 @@ function varconv_export_field( $value, $id = 0 ) {
 	if ( $row['original'] ) {
 		return get_post_field( $field, $row['original'], 'raw' );
 	}
+	if ( $row['copy'] ) {
+		return $row['copy']['post'][ $field ];
+	}
 	// Combine copies the original's description to the variation, where it outlives the original.
 	$description = 'post_content' === $field ? (string) get_post_meta( $row['id'], '_variation_description', true ) : '';
 	return '' !== $description ? $description : $value;
@@ -261,27 +278,48 @@ function varconv_export_no_parent( $value, $id = 0 ) {
 add_filter( 'get_post_time', 'varconv_export_date', 10, 3 );
 function varconv_export_date( $time, $format, $gmt ) {
 	$row = varconv_export_row();
-	return $row && $row['original'] && 'U' === $format ? get_post_timestamp( $row['original'] ) ?: $time : $time;
+	if ( ! $row || 'U' !== $format ) {
+		return $time;
+	}
+	if ( $row['copy'] ) {
+		return strtotime( $row['copy']['post']['post_date_gmt'] . ' UTC' ) ?: $time;
+	}
+	return $row['original'] ? get_post_timestamp( $row['original'] ) ?: $time : $time;
+}
+
+/** The terms of the row's original, as get_the_terms() gives them: the product's, or its copy's that still exist. */
+function varconv_export_original_terms( array $row, string $taxonomy ) {
+	if ( $row['original'] ) {
+		return get_the_terms( $row['original'], $taxonomy );
+	}
+	$terms = array();
+	foreach ( $row['copy']['terms'] as [ $term_taxonomy_id, $of ] ) {
+		$term = $of === $taxonomy ? get_term_by( 'term_taxonomy_id', (int) $term_taxonomy_id ) : null;
+		if ( $term instanceof WP_Term ) {
+			$terms[] = $term;
+		}
+	}
+	return $terms ? $terms : false;
 }
 
 add_filter( 'get_the_terms', 'varconv_export_terms', 10, 3 );
 function varconv_export_terms( $terms, $post_id, $taxonomy ) {
 	$row = varconv_export_row();
 	// The original is hidden only because it was combined, so visibility stays the variable product's.
-	if ( ! $row || ! $row['original'] || 'product_visibility' === $taxonomy || ! in_array( (int) $post_id, array( $row['id'], $row['parent'] ), true ) ) {
+	if ( ! $row || ! ( $row['original'] || $row['copy'] ) || 'product_visibility' === $taxonomy || ! in_array( (int) $post_id, array( $row['id'], $row['parent'] ), true ) ) {
 		return $terms;
 	}
 	// A shipping class of the variation's own wins.
-	return 'product_shipping_class' === $taxonomy && $terms && (int) $post_id === $row['id'] ? $terms : get_the_terms( $row['original'], $taxonomy );
+	return 'product_shipping_class' === $taxonomy && $terms && (int) $post_id === $row['id'] ? $terms : varconv_export_original_terms( $row, $taxonomy );
 }
 
 add_filter( 'pmxe_woo_attribute', 'varconv_export_attribute', 10, 3 );
 function varconv_export_attribute( $value, $id = 0, $taxonomy = '' ) {
 	$row = varconv_export_row();
-	if ( ! $row || ! $row['original'] || '' !== (string) $value || (int) $id !== $row['id'] ) {
+	if ( ! $row || ! ( $row['original'] || $row['copy'] ) || '' !== (string) $value || (int) $id !== $row['id'] ) {
 		return $value;
 	}
-	$terms = get_the_terms( $row['original'], (string) $taxonomy );
+	$terms = varconv_export_original_terms( $row, (string) $taxonomy );
 	return is_array( $terms ) && $terms ? reset( $terms )->slug : $value;
 }
 
@@ -291,7 +329,7 @@ function varconv_export_meta( $check, $object_id, $key ) {
 	$row = varconv_export_row();
 	// Never an old price or stock: what the variation lacks of these, it doesn't have.
 	$own = array( '_sku', '_global_unique_id', '_price', '_regular_price', '_sale_price', '_sale_price_dates_from', '_sale_price_dates_to', '_stock', '_stock_status', '_manage_stock', '_backorders', '_low_stock_amount', '_variation_description', 'total_sales' );
-	if ( null !== $check || ! $row || ! $row['original'] || (int) $object_id !== $row['id'] || ! is_string( $key ) || '' === $key
+	if ( null !== $check || ! $row || ! ( $row['original'] || $row['copy'] ) || (int) $object_id !== $row['id'] || ! is_string( $key ) || '' === $key
 		|| in_array( $key, $own, true ) || 0 === strpos( $key, '_varconv' ) || 0 === strpos( $key, 'attribute_' ) ) {
 		return $check;
 	}
@@ -300,7 +338,9 @@ function varconv_export_meta( $check, $object_id, $key ) {
 	if ( isset( $meta[ $key ] ) && ! ( '_tax_class' === $key && array( 'parent' ) === $meta[ $key ] ) ) {
 		return $check;
 	}
-	$values = get_post_meta( $row['original'], $key );
+	$values = $row['original']
+		? get_post_meta( $row['original'], $key )
+		: array_map( static fn( $m ) => maybe_unserialize( $m[1] ), array_values( array_filter( $row['copy']['meta'], static fn( $m ) => $key === $m[0] ) ) );
 	return $values ? $values : $check;
 }
 

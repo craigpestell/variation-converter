@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands: wp varconv combine | make-simple | undo | trash-originals.
+ * WP-CLI commands: wp varconv combine | make-simple | undo | trash-originals | restore-original.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -193,8 +193,8 @@ class Varconv_CLI_Command {
 
 	/**
 	 * Moves the hidden original simple products of combined variable products to the Trash. Their reviews move to the
-	 * variable product and their old URLs keep redirecting to it. Undo of the combine restores them while they are in
-	 * the Trash; once the Trash is emptied it can no longer be undone. Refuses when the Trash is turned off.
+	 * variable product and their old URLs keep redirecting to it. A copy of each is kept, so the combine can be undone
+	 * even after the Trash is emptied. New combines do this themselves. Refuses when the Trash is turned off.
 	 *
 	 * ## OPTIONS
 	 *
@@ -233,6 +233,46 @@ class Varconv_CLI_Command {
 		}
 		$summary = sprintf( 'Moved the originals of %d of %d combined products to the Trash.', $done, count( $ids ) );
 		$done < count( $ids ) ? WP_CLI::error( $summary ) : WP_CLI::success( $summary );
+	}
+
+	/**
+	 * Brings back originals whose combined product was deleted by hand, so there is nothing left to undo: from the
+	 * Trash, or rebuilt from the copy the plugin keeps. For a combined product that still exists, use undo.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<id>...]
+	 * : IDs the simple products had. Without any, lists the copies kept for combined products that were deleted.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp varconv restore-original
+	 *     wp varconv restore-original 1201 1202
+	 *
+	 * @subcommand restore-original
+	 * @param string[] $args
+	 */
+	public function restore_original( $args ) {
+		global $wpdb;
+		if ( ! $args ) {
+			$rows = get_option( VARCONV_COPIES_OPTION ) ? $wpdb->get_results( $wpdb->prepare( "SELECT c.product_id, c.sku, c.name FROM %i c LEFT JOIN {$wpdb->posts} p ON p.ID = c.parent_id AND p.post_type = 'product' WHERE p.ID IS NULL ORDER BY c.product_id", varconv_copies_table() ) ) : array(); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			foreach ( $rows as $row ) {
+				WP_CLI::log( implode( "\t", array( $row->product_id, $row->sku, $row->name ) ) );
+			}
+			WP_CLI::success( sprintf( '%d copies of products whose combined product was deleted.', count( $rows ) ) );
+			return;
+		}
+		$done = 0;
+		foreach ( array_map( 'intval', $args ) as $id ) {
+			try {
+				WP_CLI::log( sprintf( "RESTORED\t%d", varconv_restore_original( $id ) ) );
+				++$done;
+			} catch ( RuntimeException $e ) {
+				WP_CLI::warning( $id . "\t" . varconv_message( $e ) );
+			}
+		}
+		$summary = sprintf( 'Restored %d of %d products.', $done, count( $args ) );
+		$done < count( $args ) ? WP_CLI::error( $summary ) : WP_CLI::success( $summary );
 	}
 }
 

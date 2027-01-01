@@ -81,6 +81,8 @@ $tag = 'VCE' . wp_rand( 1000, 9999 );
 $names = array();
 $parent_id = 0;
 try {
+	// Combines from before originals went to the Trash, and stores that turn that off, keep them hidden.
+	add_filter( 'varconv_trash_after_combine', '__return_empty_array' );
 	foreach ( array( 'Red', 'Blue', 'Green' ) as $i => $label ) {
 		$p = new WC_Product_Simple();
 		$p->set_name( $label . ' VC Export Mug' );
@@ -162,6 +164,16 @@ try {
 	} );
 	exported( $all );
 	check( $read, array( 'All about red', 'Red, briefly', 'CHANGED BY A FUNCTION', 0, array( $cat ), array( 'red only' ), 'red only', '', $tag . '-0', array( array( 'Type' => 'simple' ) ) ), 'as simple: the original\'s data' );
+	// The same once the original is deleted for good, from its copy.
+	$expected = $read;
+	$read = array();
+	$kept = varconv_copy_read( $keys[0] );
+	varconv_copy_save( $keys[0], $parent_id );
+	wp_delete_post( $keys[0], true );
+	exported( $all );
+	check( $read, $expected, 'as simple: from the copy' );
+	varconv_copy_restore( $keys[0] );
+	check( varconv_copy_read( $keys[0] )['post'], $kept['post'], 'and it can still be rebuilt' );
 	check( get_post_meta( $red, '_vc_private', true ), '', 'nothing changes outside the rows' );
 	remove_filter( 'varconv_export_as_simple', '__return_true' );
 	wp_delete_term( $cat, 'product_cat' );
@@ -171,9 +183,11 @@ try {
 	check( array_keys( exported( array_merge( $all, array( $taken ) ) ) ), sorted_ids( array( $keys[2], $parent_id, $red, $taken ) ), 'a made simple variation is not listed again' );
 	varconv_take_out_undo( $taken );
 
-	// The original deleted for good: the variable product's name and the option.
+	// The original deleted for good: its name from the copy. Without one, the variable product's name and the option.
 	varconv_trash_originals( $parent_id );
 	wp_delete_post( $keys[0], true );
+	check( exported( array( $red ) ), array( $red => 'Red VC Export Mug' ), 'original deleted, with a copy' );
+	varconv_copy_delete( $keys[0] );
 	check( exported( array( $red ) ), array( $red => 'VC Export Mug Red' ), 'original deleted' );
 	wp_update_post( array( 'ID' => $parent_id, 'post_title' => 'Red' ) );
 	check( exported( array( $red ) ), array( $red => 'Red' ), 'a name the option holds is not repeated' );

@@ -56,8 +56,10 @@ try {
 	check( in_array( $a, array_column( varconv_history(), 'id' ), true ), false, 'Make simple row gone from History' );
 	check( in_array( $second, array_column( varconv_history(), 'id' ), true ), true, 'new combine in History' );
 	check( get_post_status( $first ), 'trash', 'first product left in the Trash' );
-	// The first product's old URL still leads to the simple product, whose page redirects to its new variation.
-	check( varconv_made_simple_target( $children, array(), true ), $a, 'old URL target' );
+	// The first product's old URL now leads to the new variation, as the simple product is in the Trash.
+	$target = varconv_made_simple_target( $children, array(), true );
+	check( $target, array_flip( varconv_twins( $second, array( $a ) ) )[ $a ], 'old URL target' );
+	check( varconv_made_simple_redirect( $target, $first ), varconv_variant_url( $target ), 'old URL goes to the new variant URL' );
 	check( '' !== varconv_combined_url( $a ), true, 'simple product redirects to the new product' );
 
 	// 3. Undo of the new combine leaves them as ordinary simple products.

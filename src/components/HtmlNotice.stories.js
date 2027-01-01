@@ -14,7 +14,7 @@ export default {
 export const Success = {
 	args: {
 		status: 'success',
-		html: 'Created <a href="#">Classic Crew Tee</a> (<a href="#">view</a>). Its simple products are now hidden.',
+		html: 'Created <a href="#">Classic Crew Tee</a> (<a href="#">view</a>). Its simple products are in the Trash. Undo in History brings them back, even after the Trash is emptied.',
 		onRemove: () => {},
 		actions: [
 			{

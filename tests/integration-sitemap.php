@@ -57,6 +57,8 @@ $tag = 'VCM' . wp_rand( 1000, 9999 );
 $ids = array();
 $parent_id = 0;
 try {
+	// Combines from before originals went to the Trash, and stores that turn that off, keep them hidden.
+	add_filter( 'varconv_trash_after_combine', '__return_empty_array' );
 	foreach ( array( 'Red', 'Blue', 'Green' ) as $i => $label ) {
 		$p = new WC_Product_Simple();
 		$p->set_name( 'VC Sitemap Mug ' . $label );

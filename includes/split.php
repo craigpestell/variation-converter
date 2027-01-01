@@ -233,7 +233,7 @@ function varconv_split_rows( WC_Product_Variable $parent ): array {
 		$taken = varconv_taken_simple( $variation->get_id() );
 		$rows[] = array(
 			'id'      => $variation->get_id(),
-			'name'    => $member ? (string) get_post_field( 'post_title', $member, 'raw' ) : varconv_split_name( $parent->get_name( 'edit' ), $values ),
+			'name'    => varconv_original_name( $variation->get_id() ) ?: ( $member ? (string) get_post_field( 'post_title', $member, 'raw' ) : varconv_split_name( $parent->get_name( 'edit' ), $values ) ),
 			'sku'     => $variation->get_sku( 'edit' ),
 			'price'   => varconv_regular_price( $variation ),
 			'stock'   => $variation->get_stock_status( 'edit' ),

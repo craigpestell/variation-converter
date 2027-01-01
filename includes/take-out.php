@@ -29,6 +29,7 @@
  *                           {"variations":[IDs in order],"status":"its status before"}
  *   _varconv_taken_was      on the simple product, once Combine or Add to a combined product took it: the variation it
  *                           was made from. Make simple is then forgotten (no Undo), but the old URLs still find it.
+ *                           On its new variation too, once the simple product is in the Trash.
  *
  * Hooks: action varconv_made_simple( $simple_id, $variation_id, $parent_id, $reused ) after the simple product is saved
  * and while the variation is still enabled, so a site can copy its own fields; varconv_made_simple_undone( $simple_id,
@@ -106,14 +107,15 @@ function varconv_taken_simple( int $variation_id ): int {
 
 /**
  * The simple product a variation was made into before Combine or Add to a combined product took it
- * (varconv_forget_made_simple()), or 0. Only the old URLs' redirects use it.
+ * (varconv_forget_made_simple()), or, once that is in the Trash, its new variation; 0 for none. Only the old URLs'
+ * redirects use it.
  */
 function varconv_taken_was( int $variation_id ): int {
 	global $wpdb;
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	return (int) $wpdb->get_var( $wpdb->prepare(
 		"SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s AND m.meta_value = %s
-		WHERE p.post_type = 'product' AND p.post_status <> 'trash' ORDER BY p.ID DESC LIMIT 1",
+		WHERE p.post_type IN ( 'product', 'product_variation' ) AND p.post_status <> 'trash' ORDER BY p.post_type = 'product' DESC, p.ID DESC LIMIT 1",
 		VARCONV_TAKEN_WAS_META,
 		(string) $variation_id
 	) );
@@ -187,6 +189,11 @@ function varconv_take_out_categories( WC_Product_Variation $variation ): array {
 	$parent_id = $variation->get_parent_id();
 	$twins = '' !== (string) get_post_meta( $parent_id, VARCONV_META, true ) ? varconv_twins( $parent_id, varconv_members( $parent_id ) ) : array();
 	$member = (int) ( $twins[ $variation->get_id() ] ?? 0 );
+	$copy = $member ? null : varconv_copy_data( varconv_copied_original( $variation->get_id() ) );
+	if ( $copy ) {
+		$terms = array_map( static fn( $t ) => get_term_by( 'term_taxonomy_id', (int) $t[0] ), array_filter( $copy['terms'], static fn( $t ) => 'product_cat' === $t[1] ) );
+		return array_values( array_map( static fn( $t ) => (int) $t->term_id, array_filter( $terms ) ) );
+	}
 	return array_map( 'intval', wp_get_post_terms( $member ?: $parent_id, 'product_cat', array( 'fields' => 'ids' ) ) );
 }
 
@@ -238,6 +245,19 @@ function varconv_take_out( int $parent_id, array $names, array $categories = arr
 	}
 	if ( $errors ) {
 		throw new RuntimeException( esc_html( implode( ' ', array_unique( $errors ) ) ) );
+	}
+
+	// An original deleted for good since is rebuilt from its copy, and then used as any other.
+	foreach ( $jobs as $i => [ $variation, $member ] ) {
+		$copied = $member ? 0 : varconv_copied_original( $variation->get_id() );
+		if ( $copied ) {
+			$id = $variation->get_id();
+			$member = wc_get_product( varconv_copy_restore( $copied ) );
+			$jobs[ $i ][1] = $member;
+			if ( '' === trim( (string) $names[ $id ] ) ) {
+				$jobs[ $i ][2] = $member->get_name( 'edit' );
+			}
+		}
 	}
 
 	$terms = varconv_split_terms( $parent_id );
@@ -471,6 +491,13 @@ function varconv_take_out_undo( int $simple_id ): int {
 	WC_Product_Variable::sync( $parent_id );
 	wc_delete_product_transients( $parent_id );
 	varconv_reindex( array( $simple_id, $parent_id ) );
+	if ( $combined ) {
+		// Back to the Trash when that is where the combine's other originals are.
+		$originals = varconv_originals( $parent_id );
+		if ( array( $simple_id ) === $originals['hidden'] && ( $originals['trash'] || $originals['saved'] ) ) {
+			varconv_trash_after_combine( $parent_id, array( $simple_id ) );
+		}
+	}
 	delete_transient( VARCONV_SCAN_TRANSIENT );
 	return $variation_id;
 }

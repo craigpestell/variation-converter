@@ -5,7 +5,7 @@ Every role reads this file first. It holds everything specific to the variation 
 ## Product
 
 - **Name:** Variation Converter for WooCommerce (slug `variation-converter-for-woocommerce`).
-- **What it is:** a WordPress plugin that finds groups of simple WooCommerce products that are really one product in several variants and combines each approved group into one variable product, or splits a variable product into simple ones. Originals are hidden, not deleted, and Undo restores them.
+- **What it is:** a WordPress plugin that finds groups of simple WooCommerce products that are really one product in several variants and combines each approved group into one variable product, or splits a variable product into simple ones. A combine's originals go to the Trash with a full copy kept by the plugin, and Undo restores them.
 - **Owner:** the founder's own product. Free on wordpress.org.
 - **Stage:** live in the [wordpress.org plugin directory](https://wordpress.org/plugins/variation-converter-for-woocommerce/), version in the plugin header (0.17.1 on `main` as of 2026-11-03; 0.14.0 is the latest published release).
 
@@ -38,7 +38,7 @@ Every role reads this file first. It holds everything specific to the variation 
 
 ## Rules every role keeps
 
-- Never delete a merchant's products or data on the plugin's own initiative. Conversions hide originals and must stay undoable. The one exception is Trash originals, which the merchant chooses per combine: it moves originals to the Trash (never deletes for good, and refuses when the Trash is off), keeps their reviews and redirects, and Undo works until the Trash is emptied.
+- Never lose a merchant's products or data. A combine moves its originals to the Trash only after a full copy of each is saved and read back (`includes/copies.php`), and Undo must work from the Trash and from the copy. Combines made before copies existed keep hidden originals until the merchant chooses Trash originals. The plugin never deletes an original for good itself, and keeps originals hidden when the Trash is off. A split hides the variable product.
 - The admin page is built from WordPress's components (`@wordpress/components`) first and the plugin's own (`src/components`) second; a new component of our own gets a story. Screens that WordPress or WooCommerce draw (Products list, Quick Edit, the Variations panel) stay PHP.
 - Every admin action checks `manage_woocommerce` and a nonce (the REST nonce for the app's routes); input is sanitized and output escaped. Plugin Check must pass.
 - No remote calls, tracking or analytics from the plugin.
