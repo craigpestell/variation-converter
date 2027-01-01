@@ -6,7 +6,8 @@
  * made before copies existed, is copied as it is deleted.
  *
  * A copy is one row of the plugin's own table: the product's post row, every meta row (other plugins' too), its terms
- * and the media attached to it, as JSON. It is a table, not meta on the variation, because WordPress loads all of a
+ * and the media attached to it, as JSON. A variation that was made simple is copied the same way
+ * (made-simple-trash.php). It is a table, not meta on the variation, because WordPress loads all of a
  * variation's meta whenever a shopper sees it. Reviews aren't in it: they move to the variable product and move back.
  * What another plugin keeps about the product in tables of its own is not in it either.
  *
@@ -62,7 +63,7 @@ function varconv_copies_drop_table( $tables ) {
 function varconv_copy_read( int $id ): ?array {
 	global $wpdb;
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the stored rows, not what filters or a cache make of them.
-	$post = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d AND post_type = 'product'", $id ), ARRAY_A );
+	$post = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d AND post_type IN ( 'product', 'product_variation' )", $id ), ARRAY_A );
 	if ( ! $post ) {
 		return null;
 	}
@@ -185,9 +186,22 @@ function varconv_original_name( int $variation_id ): string {
 	return (string) ( varconv_copies( array( $id ) )[ $id ]['name'] ?? '' );
 }
 
+/** Puts $new in place of $old wherever this post or comment meta key names it. */
+function varconv_meta_swap( string $type, string $key, int $old, int $new ): void {
+	global $wpdb;
+	$table = 'post' === $type ? $wpdb->postmeta : $wpdb->commentmeta;
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$holders = $wpdb->get_col( $wpdb->prepare( 'SELECT %i FROM %i WHERE meta_key = %s AND meta_value = %s', $type . '_id', $table, $key, (string) $old ) );
+	// phpcs:enable
+	foreach ( array_unique( array_map( 'intval', $holders ) ) as $holder ) {
+		update_metadata( $type, $holder, $key, (string) $new, (string) $old );
+	}
+}
+
 /**
  * Rebuilds a deleted original from its copy, as it was: hidden, in its combined product, with its reviews back. The
- * caller (Undo, Make simple) then shows it again.
+ * caller (Undo, Make simple) then shows it again. Also rebuilds a variation that was made simple, still disabled, for
+ * Undo of that (made-simple-trash.php).
  *
  * @return int Its ID: the old one, unless something else has that now.
  * @throws RuntimeException When it can't be rebuilt; nothing is left half made, and the copy is kept.
@@ -202,7 +216,7 @@ function varconv_copy_restore( int $old_id ): int {
 	}
 	$post = $copy['post'];
 	$slug = (string) $post['post_name'];
-	$post['post_name'] = wp_unique_post_slug( $slug, $old_id, $post['post_status'], 'product', 0 );
+	$post['post_name'] = wp_unique_post_slug( $slug, $old_id, $post['post_status'], $post['post_type'], (int) $post['post_parent'] );
 	// The rows go back as they were: wp_insert_post() would clean and date them anew, and let other plugins act on a
 	// product that is not complete yet. They see it when the caller saves it.
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery
@@ -237,14 +251,16 @@ function varconv_copy_restore( int $old_id ): int {
 			clean_post_cache( $media );
 		}
 	}
-	$parent_id = (int) get_post_meta( $id, VARCONV_PARENT_META, true );
-	if ( $id !== $old_id ) {
+	$original = 'product' === $post['post_type'];
+	$parent_id = $original ? (int) get_post_meta( $id, VARCONV_PARENT_META, true ) : (int) $post['post_parent'];
+	if ( $id !== $old_id && ! $original ) {
+		// The simple product made from it.
+		varconv_meta_swap( 'post', VARCONV_TAKEN_META, $old_id, $id );
+		varconv_meta_swap( 'post', VARCONV_TAKEN_WAS_META, $old_id, $id );
+	} elseif ( $id !== $old_id ) {
 		// The records that name it by ID: its variation, its reviews, and the combine's and a split's lists.
-		foreach ( array( $wpdb->postmeta => VARCONV_TWIN_META, $wpdb->commentmeta => VARCONV_REVIEW_FROM_META ) as $table => $key ) {
-			$wpdb->update( $table, array( 'meta_value' => (string) $id ), array( 'meta_key' => $key, 'meta_value' => (string) $old_id ) );
-		}
-		wp_cache_flush_group( 'post_meta' );
-		wp_cache_flush_group( 'comment_meta' );
+		varconv_meta_swap( 'post', VARCONV_TWIN_META, $old_id, $id );
+		varconv_meta_swap( 'comment', VARCONV_REVIEW_FROM_META, $old_id, $id );
 		foreach ( array( VARCONV_META => $parent_id, VARCONV_SPLIT_META => (int) get_post_meta( $id, VARCONV_SPLIT_FROM_META, true ) ) as $key => $holder ) {
 			$list = $holder ? json_decode( (string) get_post_meta( $holder, $key, true ), true ) : null;
 			if ( is_array( $list ) ) {
@@ -254,7 +270,7 @@ function varconv_copy_restore( int $old_id ): int {
 	}
 	// phpcs:enable
 	clean_post_cache( $id );
-	clean_object_term_cache( $id, 'product' );
+	clean_object_term_cache( $id, $post['post_type'] );
 	foreach ( array_filter( $by_taxonomy, 'taxonomy_exists', ARRAY_FILTER_USE_KEY ) as $taxonomy => $terms ) {
 		wp_update_term_count( $terms, $taxonomy );
 	}
@@ -267,6 +283,10 @@ function varconv_copy_restore( int $old_id ): int {
 		$store->update_product_sales( $id, 0, 'increase' );
 	}
 	wc_delete_product_transients( $id );
+	if ( ! $original ) {
+		varconv_copy_delete( $old_id );
+		return $id;
+	}
 	varconv_original_back( $id, $slug );
 	/**
 	 * Fires after a deleted original was rebuilt from the plugin's copy, still hidden, before Undo or Make simple shows

@@ -363,15 +363,15 @@ function varconv_split_product( int $parent_id, array $names ): array {
 	$sources = array();
 	foreach ( $names as $id => $name ) {
 		$variation = wc_get_product( (int) $id );
-		if ( ! $variation instanceof WC_Product_Variation || ! in_array( (int) $id, $children, true ) ) {
+		if ( varconv_taken_simple( (int) $id ) ) {
+			/* translators: %d: variation ID. */
+			$errors[] = sprintf( __( 'Variation %d is already a simple product; Undo that in History first.', 'variation-converter-for-woocommerce' ), $id );
+		} elseif ( ! $variation instanceof WC_Product_Variation || ! in_array( (int) $id, $children, true ) ) {
 			/* translators: 1: product ID, 2: variable product ID. */
 			$errors[] = sprintf( __( 'Product %1$d is not a variation of product %2$d.', 'variation-converter-for-woocommerce' ), $id, $parent_id );
 		} elseif ( in_array( '', varconv_variation_values( $parent, $variation ), true ) ) {
 			/* translators: %d: variation ID. */
 			$errors[] = sprintf( __( 'Variation %d is set to "Any" for an attribute; give it a value first.', 'variation-converter-for-woocommerce' ), $id );
-		} elseif ( varconv_taken_simple( (int) $id ) ) {
-			/* translators: %d: variation ID. */
-			$errors[] = sprintf( __( 'Variation %d is already a simple product; Undo that in History first.', 'variation-converter-for-woocommerce' ), $id );
 		} else {
 			$sources[] = array( $variation, $name );
 		}

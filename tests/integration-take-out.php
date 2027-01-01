@@ -65,7 +65,7 @@ try {
 	check( (int) $simple->get_stock_quantity(), 6, 'keeps the stock' );
 	check( $simple->get_status(), 'publish', 'variable product status' );
 	check( $simple->get_description(), 'Shirt description', 'description copied' );
-	check( get_post_status( $variations['Medium'] ), 'private', 'variation disabled' );
+	check( get_post_status( $variations['Medium'] ), 'trash', 'variation in the Trash' );
 	check( varconv_taken_simple( $variations['Medium'] ), $simple->get_id(), 'link found' );
 	check( wc_get_product( $parent_id )->get_type(), 'variable', 'still variable' );
 	check( count( wc_get_product( $parent_id )->get_visible_children() ), 2, 'two variations for sale' );
@@ -106,7 +106,7 @@ try {
 	check( get_post_field( 'post_name', $parent_id ), $slug, 'slug back' );
 	check( varconv_taken_all( $parent_id ), false, 'marker cleared' );
 	check( get_post_status( $variations['Large'] ), 'publish', 'undone variation enabled' );
-	check( get_post_status( $variations['Small'] ), 'private', 'still made simple: disabled' );
+	check( get_post_status( $variations['Small'] ), 'trash', 'still made simple: back in the Trash' );
 	check( wc_get_product( $variations['Small'] )->get_sku(), strtoupper( $tag ) . '-0', 'restored variation keeps its SKU' );
 	check( varconv_removed_url( $slug, array() ), '', 'no redirect once restored' );
 	varconv_take_out_undo( $rest[0] );
@@ -194,7 +194,7 @@ try {
 	check( $blue->get_meta( VARCONV_PARENT_META ), '', 'unlinked from the combined product' );
 	check( in_array( $keys[1], varconv_members( $combined ), true ), false, 'not a member any more' );
 	check( in_array( $keys[1], array_map( 'intval', json_decode( get_post_meta( $combined, VARCONV_META, true ), true ) ), true ), false, 'out of the collection list' );
-	check( get_post_status( $blue_variation ), 'private', 'combined variation disabled' );
+	check( get_post_status( $blue_variation ), 'trash', 'combined variation in the Trash' );
 	check( varconv_combined_url( $keys[1] ), '', 'its own page no longer redirects' );
 	check( varconv_made_simple_url( $combined, array( 'attribute_color' => 'Blue' ) ), (string) get_permalink( $keys[1] ), 'old variant URL goes to it' );
 	check( wc_get_product( $combined )->get_default_attributes(), array(), 'default that named it cleared' );

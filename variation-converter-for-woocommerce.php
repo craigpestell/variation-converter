@@ -27,6 +27,7 @@ require_once __DIR__ . '/includes/take-out.php';
 require_once __DIR__ . '/includes/add-to.php';
 require_once __DIR__ . '/includes/copies.php';
 require_once __DIR__ . '/includes/trash-originals.php';
+require_once __DIR__ . '/includes/made-simple-trash.php';
 require_once __DIR__ . '/includes/job.php';
 require_once __DIR__ . '/includes/redirect.php';
 require_once __DIR__ . '/includes/sitemap.php';

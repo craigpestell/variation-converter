@@ -306,6 +306,13 @@ function varconv_variation_for( int $original_id ): int {
 // the shop sells it, and the line still has a product once the original is deleted. The order itself isn't changed.
 add_filter( 'woocommerce_order_item_product', 'varconv_order_item_product', 10, 2 );
 function varconv_order_item_product( $product, $item ) {
+	// A variation made simple since (made-simple-trash.php). Once it is deleted, WooCommerce gives the variable product.
+	if ( ! $product || $product->is_type( array( 'variable', 'variation' ) ) ) {
+		$sold = varconv_sold_as( varconv_line_variation( $item ) );
+		if ( $sold ) {
+			return wc_get_product( $sold ) ?: $product;
+		}
+	}
 	if ( $product && ( ! $product->is_type( 'simple' ) || ! $product->get_meta( VARCONV_PARENT_META ) ) ) {
 		return $product;
 	}
@@ -327,8 +334,14 @@ function varconv_order_again_id( $value, $item ) {
 		return $value;
 	}
 	$busy = true;
-	$variation_id = $item->get_variation_id() ? 0 : varconv_variation_for( (int) wc_get_order_item_meta( $item->get_id(), '_product_id' ) );
+	$line = varconv_line_variation( $item );
+	$sold = varconv_sold_as( $line );
+	$variation_id = $line ? ( 'product_variation' === get_post_type( $sold ) ? $sold : 0 ) : varconv_variation_for( (int) wc_get_order_item_meta( $item->get_id(), '_product_id' ) );
 	$busy = false;
+	if ( $sold && ! $variation_id ) {
+		// Made simple: the simple product, no variation.
+		return 'woocommerce_order_item_get_variation_id' === current_filter() ? 0 : $sold;
+	}
 	if ( ! $variation_id ) {
 		return $value;
 	}
@@ -352,7 +365,7 @@ function varconv_add_to_cart_id( $product_id ) {
 	if ( $id && 'product' === get_post_type( $id ) && '' === (string) get_post_meta( $id, VARCONV_PARENT_META, true ) ) {
 		return $product_id;
 	}
-	return varconv_variation_for( $id ) ?: $product_id;
+	return varconv_variation_for( $id ) ?: ( varconv_sold_as( $id ) ?: $product_id );
 }
 
 /** Moves every review (and any other comment) on product $from to product $to, noting where each came from. */

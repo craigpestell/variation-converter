@@ -554,8 +554,7 @@ function varconv_undo( int $parent_id ): int {
 		}
 	}
 	// Products made simple from its variations (Make simple) have left it already; they stay as ordinary products.
-	$product = wc_get_product( $parent_id );
-	varconv_forget_taken( $product ? $product->get_children() : array() );
+	// Deleting the variable product forgets that they were made simple (made-simple-trash.php).
 	varconv_delete( $parent_id );
 	varconv_reindex( $ids );
 	delete_transient( VARCONV_SCAN_TRANSIENT );

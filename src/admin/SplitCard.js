@@ -304,11 +304,11 @@ export default function SplitCard( { id, onClose, alone = false } ) {
 			help={
 				data.combined
 					? __(
-							'Checked variations are disabled and their original products shown again. The rest stays variable; with every variation checked, the variable product moves to the Trash.',
+							'Checked variations leave this product and their original products are shown again. The rest stays variable; with every variation checked, the variable product moves to the Trash.',
 							'variation-converter-for-woocommerce'
 						)
 					: __(
-							'Make simple: the checked variations become simple products and are disabled; the rest stays variable, or moves to the Trash when none is left for sale. Split: every checked variation becomes a simple product and the variable product is hidden. New products copy the description, categories and tags.',
+							'Make simple: the checked variations leave this product and become simple products; the rest stays variable, or moves to the Trash when none is left for sale. Split: every checked variation becomes a simple product and the variable product is hidden. New products copy the description, categories and tags.',
 							'variation-converter-for-woocommerce'
 						)
 			}

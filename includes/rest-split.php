@@ -222,7 +222,7 @@ function varconv_rest_variation( WP_REST_Request $request ): array {
 		'lead'       => ( $member
 			? __( 'Its original simple product, which Combine made this variation from, is shown again with the variation\'s current price, stock and description. It keeps its own page, reviews and orders, and leaves the variable product.', 'variation-converter-for-woocommerce' )
 			: __( 'A new simple product is made from this variation, with its SKU, price, stock, weight and image, and the variable product\'s description, tags and other details.', 'variation-converter-for-woocommerce' ) )
-			. ' ' . __( 'The variation is disabled, not deleted, and its old link sends shoppers to the simple product. The rest of the variable product stays as it is. Undo is in History.', 'variation-converter-for-woocommerce' ),
+			. ' ' . __( 'The variation leaves the variable product, and its old link sends shoppers to the simple product. The rest of the variable product stays as it is. Undo in History puts the variation back.', 'variation-converter-for-woocommerce' ),
 		'notes'      => $notes,
 		'row'        => $shown,
 		'catsHelp'   => $member ? __( 'Checked: the original product\'s own categories.', 'variation-converter-for-woocommerce' ) : __( 'Checked: the variable product\'s categories.', 'variation-converter-for-woocommerce' ),

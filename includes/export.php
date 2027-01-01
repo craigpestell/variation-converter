@@ -9,8 +9,9 @@
  * hides. Files without variations are left alone: there the original is the only row with that SKU.
  * Nothing is stored, so Undo needs no cleanup.
  *
- * Combine now moves originals to the Trash, which leaves them out of every export, so leaving hidden ones out is for
- * combines made before that and for originals that stay hidden (trash-originals.php). The names and the data of an
+ * Combine and Make simple now move what they replace to the Trash, which leaves it out of every export, so leaving
+ * hidden ones out is for conversions made before that, for originals that stay hidden and for splits
+ * (trash-originals.php, made-simple-trash.php). The names and the data of an
  * original come from the product, or from the plugin's copy (copies.php) once it is deleted for good.
  */
 

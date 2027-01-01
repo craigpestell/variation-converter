@@ -7,9 +7,9 @@
  * product: it takes the variation's current prices, stock and the fields Combine gave the variation (the variation is
  * what the shop sold and the admin edited), and keeps its own ID, page, reviews and orders. Its page stops redirecting.
  * For any other variation a new simple product is made from it, as Split makes one. Either way the admin can give it
- * its own categories, and the variation is disabled, not deleted: past orders keep their link, and Undo enables it
- * again with the simple product's current prices and stock, then hides the original simple product again (back in the
- * combined product) or deletes the one made here. A shopper opening the variation's old URL is sent to the simple
+ * its own categories. The variation is disabled, then goes to the Trash with a copy of it kept for Undo
+ * (made-simple-trash.php). Undo puts it back for sale with the simple product's current prices and stock, then hides the
+ * original simple product again (back in the combined product) or deletes the one made here. A shopper opening the variation's old URL is sent to the simple
  * product (redirect.php).
  *
  * When no variation is left for sale, the variable product has nothing to sell, so it is moved to the Trash (with
@@ -62,12 +62,12 @@ function varconv_take_out_validate( array $chosen, array $children, array $taken
 		$errors[] = __( 'Choose at least 1 variation.', 'variation-converter-for-woocommerce' );
 	}
 	foreach ( $chosen as $id ) {
-		if ( ! in_array( $id, $children, true ) ) {
-			/* translators: %d: product ID. */
-			$errors[] = sprintf( __( 'Product %d is not a variation of this product.', 'variation-converter-for-woocommerce' ), $id );
-		} elseif ( in_array( $id, $taken, true ) ) {
+		if ( in_array( $id, $taken, true ) ) {
 			/* translators: %d: variation ID. */
 			$errors[] = sprintf( __( 'Variation %d is already a simple product.', 'variation-converter-for-woocommerce' ), $id );
+		} elseif ( ! in_array( $id, $children, true ) ) {
+			/* translators: %d: product ID. */
+			$errors[] = sprintf( __( 'Product %d is not a variation of this product.', 'variation-converter-for-woocommerce' ), $id );
 		}
 	}
 	return $errors;
@@ -218,7 +218,7 @@ function varconv_take_out( int $parent_id, array $names, array $categories = arr
 		/* translators: %d: product ID. */
 		throw new RuntimeException( esc_html( sprintf( __( 'Product %d is already split. Undo the split in History first.', 'variation-converter-for-woocommerce' ), $parent_id ) ) );
 	}
-	$children = array_map( 'intval', $parent->get_children() );
+	$children = array_values( array_unique( array_merge( array_map( 'intval', $parent->get_children() ), varconv_trashed_made_simple( $parent_id ) ) ) );
 	$enabled = varconv_enabled_children( $parent );
 	$taken = array_values( array_filter( $children, static fn( $id ) => varconv_taken_simple( $id ) > 0 ) );
 	$chosen = array_values( array_unique( array_map( 'intval', array_keys( $names ) ) ) );
@@ -334,6 +334,7 @@ function varconv_take_out( int $parent_id, array $names, array $categories = arr
 	remove_filter( 'wc_product_has_unique_sku', '__return_false', 99 );
 	remove_filter( 'wc_product_has_global_unique_id', '__return_false', 99 );
 	varconv_take_out_defaults( $parent_id, array_map( static fn( $job ) => $job[0], $jobs ) );
+	varconv_trash_made_simple( $parent_id, $chosen );
 	WC_Product_Variable::sync( $parent_id );
 	wc_delete_product_transients( $parent_id );
 	if ( varconv_take_out_empties( $chosen, $enabled ) ) {
@@ -387,15 +388,6 @@ function varconv_take_out_restore( int $parent_id ): void {
 	wc_delete_product_transients( $parent_id );
 }
 
-// A removed variable product emptied from the Trash: its simple products stay, as ordinary products.
-add_action( 'before_delete_post', 'varconv_take_out_deleted' );
-function varconv_take_out_deleted( $post_id ): void {
-	$saved = json_decode( (string) get_post_meta( (int) $post_id, VARCONV_TAKEN_ALL_META, true ), true );
-	if ( is_array( $saved ) && ! empty( $saved['variations'] ) ) {
-		varconv_forget_taken( array_map( 'intval', (array) $saved['variations'] ) );
-	}
-}
-
 /**
  * Clears the variable product's default attributes when they name one of these variations, which are no longer for
  * sale, and keeps them on the variation for Undo.
@@ -427,10 +419,10 @@ function varconv_take_out_defaults( int $parent_id, array $variations ): void {
 }
 
 /**
- * Undo Make simple: enables the variation again with the simple product's current prices and stock, then puts the
+ * Undo Make simple: puts the variation back for sale with the simple product's current prices and stock, then puts the
  * original simple product back in the combined product, hidden, or deletes the simple product made here.
  *
- * @return int The variation enabled again.
+ * @return int The variation: the one there was, unless it had to be rebuilt from its copy and its ID is taken.
  */
 function varconv_take_out_undo( int $simple_id ): int {
 	$variation_id = (int) get_post_meta( $simple_id, VARCONV_TAKEN_META, true );
@@ -439,14 +431,14 @@ function varconv_take_out_undo( int $simple_id ): int {
 		/* translators: %d: product ID. */
 		throw new RuntimeException( esc_html( sprintf( __( 'Product %d was not made from a variation by Variation Converter.', 'variation-converter-for-woocommerce' ), $simple_id ) ) );
 	}
-	$variation = wc_get_product( $variation_id );
-	if ( ! $variation instanceof WC_Product_Variation ) {
+	$parent_id = varconv_variation_parent( $variation_id );
+	if ( ! $parent_id || ( 'product_variation' !== get_post_type( $variation_id ) && ! varconv_copies( array( $variation_id ) ) ) ) {
 		/* translators: 1: product name, 2: variation ID. */
 		throw new RuntimeException( esc_html( sprintf( __( '%1$s cannot go back: its variation %2$d no longer exists.', 'variation-converter-for-woocommerce' ), $simple->get_name( 'edit' ), $variation_id ) ) );
 	}
-	$parent_id = $variation->get_parent_id();
 	// Back from the Trash first, which restores the variations as they were when it was removed.
 	varconv_take_out_restore( $parent_id );
+	$variation_id = varconv_made_simple_back( $variation_id );
 	$variation = wc_get_product( $variation_id );
 	$new = '1' === (string) $simple->get_meta( VARCONV_TAKEN_NEW_META );
 	$combined = ! $new && '' !== (string) get_post_meta( $parent_id, VARCONV_META, true );
@@ -551,7 +543,7 @@ function varconv_made_simple_from( array $simple_ids ): array {
 	$out = array();
 	foreach ( $simple_ids as $id ) {
 		$variation_id = (int) get_post_meta( (int) $id, VARCONV_TAKEN_META, true );
-		$parent_id = $variation_id ? wp_get_post_parent_id( $variation_id ) : 0;
+		$parent_id = $variation_id ? varconv_variation_parent( $variation_id ) : 0;
 		if ( $parent_id ) {
 			$out[ $parent_id ] = (string) get_post_field( 'post_title', $parent_id, 'raw' );
 		}
@@ -572,7 +564,7 @@ function varconv_take_out_problem( WC_Product_Variation $variation ): string {
 		return __( 'This variation is set to "Any" for an attribute, so it is not one product; give it a value first.', 'variation-converter-for-woocommerce' );
 	}
 	$children = array_map( 'intval', $parent->get_children() );
-	$taken = array_values( array_filter( $children, static fn( $id ) => varconv_taken_simple( $id ) > 0 ) );
+	$taken = varconv_taken_simple( $variation->get_id() ) ? array( $variation->get_id() ) : array();
 	$errors = varconv_take_out_validate( array( $variation->get_id() ), $children, $taken );
 	return $errors ? (string) $errors[0] : '';
 }
