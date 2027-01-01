@@ -23,6 +23,8 @@ function stored( int $id ): array {
 	unset( $row['post']['post_modified'], $row['post']['post_modified_gmt'] );
 	$skip = array( '_edit_lock', '_wc_review_count', '_wc_average_rating', '_wc_rating_count' );
 	$row['meta'] = array_values( array_filter( $row['meta'], static fn( $m ) => ! in_array( $m[0], $skip, true ) ) );
+	// SQLite (the harness) writes a count WooCommerce added to as 0.0.
+	$row['meta'] = array_map( static fn( $m ) => 'total_sales' === $m[0] ? array( $m[0], (string) (float) $m[1] ) : $m, $row['meta'] );
 	sort( $row['meta'] );
 	sort( $row['terms'] );
 	return $row;
@@ -125,7 +127,7 @@ try {
 	check( wp_parse_url( get_permalink( $red ), PHP_URL_PATH ), $url, 'same address' );
 	check( $line()->get_id(), $red, 'the old order line finds it again' );
 	check( wc_get_product_id_by_sku( $tag . '-vc-copy-mug-0' ), $red, 'the SKU lookup finds it' );
-	check( $wpdb->get_row( $wpdb->prepare( "SELECT min_price + 0 AS price, stock_quantity + 0 AS stock FROM {$wpdb->wc_product_meta_lookup} WHERE product_id = %d", $blue ), ARRAY_A ), $wpdb->get_row( 'SELECT 18 + 0 AS price, 10 + 0 AS stock', ARRAY_A ), 'lookup row written' );
+	check( array_map( 'floatval', $wpdb->get_row( $wpdb->prepare( "SELECT min_price, stock_quantity FROM {$wpdb->wc_product_meta_lookup} WHERE product_id = %d", $blue ), ARRAY_A ) ), array( 'min_price' => 18.0, 'stock_quantity' => 10.0 ), 'lookup row written' );
 	check( $count(), 3, 'category count' );
 	check( varconv_copies( array_keys( $ids ) ), array(), 'copies dropped' );
 
