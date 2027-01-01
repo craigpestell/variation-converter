@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.14.2
+Stable tag: 1.14.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,6 +209,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.14.3 =
+* WooCommerce's product CSV export lists each converted product's items once, instead of also listing the hidden originals.
+* Exports no longer list the disabled variation left by Make simple, or the hidden variable product after a split.
+* Developers: filter `varconv_export_as_simple` for WP All Export files that read as if every variation were a simple product.
 
 = 1.14.2 =
 * WP All Export files that include variations list each combined product's items once, under their full names, instead of also listing the hidden originals.
