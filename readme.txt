@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 1.15.0
+Stable tag: 1.16.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -217,6 +217,11 @@ Ask questions in the support forum here on wordpress.org. Bug reports and pull r
 5. The History tab, where every conversion can be undone.
 
 == Changelog ==
+
+= 1.16.0 =
+* Split now moves the variable product to the Trash and keeps the plugin's own copy of it and its variations for Undo. Its reviews move to the first new product.
+* Fix: an original rebuilt from its copy could lose its reviews.
+* Developers: filter `varconv_trash_after_split`.
 
 = 1.15.0 =
 * Combining now moves the original products to the Trash and keeps the plugin's own copy of each, so Undo and Make simple work even after the Trash is emptied. Originals used in a grouped product, a Product Bundles bundle or a menu stay hidden instead, as does everything when the site's Trash is turned off.
