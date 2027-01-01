@@ -21,9 +21,12 @@ function varconv_history_products_html( int $id, string $kind, array $originals 
 		$parent = varconv_variation_parent( $variation );
 		if ( $parent && varconv_taken_all( $parent ) ) {
 			return esc_html( sprintf(
-				/* translators: %s: variable product name. */
-				__( 'Made from a variation of %s, which had no variation left for sale and is in the Trash. Undo restores it.', 'variation-converter-for-woocommerce' ),
-				get_post_field( 'post_title', $parent, 'raw' )
+				get_post( $parent )
+					/* translators: %s: variable product name. */
+					? __( 'Made from a variation of %s, which had no variation left for sale and is in the Trash. Undo restores it.', 'variation-converter-for-woocommerce' )
+					/* translators: %s: variable product name. */
+					: __( 'Made from a variation of %s, which had no variation left for sale and was deleted from the Trash. Undo rebuilds it from the copy Variation Converter keeps.', 'variation-converter-for-woocommerce' ),
+				varconv_kept_name( $parent )
 			) );
 		}
 		return wp_kses_post( sprintf(
@@ -36,13 +39,16 @@ function varconv_history_products_html( int $id, string $kind, array $originals 
 		) );
 	}
 	$combined = 'combined' === $kind;
-	$ids = json_decode( (string) get_post_meta( $id, $combined ? VARCONV_META : VARCONV_SPLIT_META, true ), true ) ?: array();
+	$ids = json_decode( varconv_kept_meta( $id, $combined ? VARCONV_META : VARCONV_SPLIT_META ), true ) ?: array();
 	$html = esc_html( $combined
 		/* translators: %d: number of simple products. */
 		? sprintf( _n( 'Made from %d simple product:', 'Made from %d simple products:', count( $ids ), 'variation-converter-for-woocommerce' ), count( $ids ) )
 		/* translators: %d: number of simple products. */
-		: sprintf( _n( 'Made into %d simple product (this one is hidden):', 'Made into %d simple products (this one is hidden):', count( $ids ), 'variation-converter-for-woocommerce' ), count( $ids ) ) );
+		: sprintf( _n( 'Made into %d simple product:', 'Made into %d simple products:', count( $ids ), 'variation-converter-for-woocommerce' ), count( $ids ) ) );
 	$html .= ' ' . wp_kses_post( varconv_product_links( $ids ) );
+	if ( ! $combined ) {
+		$html .= '<br><span class="varconv-muted">' . esc_html( varconv_split_state_text( $id ) ) . '</span>';
+	}
 	if ( $originals['trash'] ) {
 		$html .= '<br><span class="varconv-muted">' . esc_html( sprintf(
 			/* translators: %d: number of simple products. */
@@ -75,6 +81,16 @@ function varconv_history_products_html( int $id, string $kind, array $originals 
 	return $html;
 }
 
+/** Where a product that was split is now, and what Undo does about it. */
+function varconv_split_state_text( int $id ): string {
+	if ( ! get_post( $id ) ) {
+		return __( 'The variable product was deleted from the Trash. Undo rebuilds it from the copy Variation Converter keeps.', 'variation-converter-for-woocommerce' );
+	}
+	return varconv_split_hidden( $id )
+		? __( 'The variable product is hidden. Undo shows it again.', 'variation-converter-for-woocommerce' )
+		: __( 'The variable product is in the Trash. Undo restores it.', 'variation-converter-for-woocommerce' );
+}
+
 /** What Undo asks before it changes anything, for one conversion of $kind. */
 function varconv_undo_confirm( string $kind, int $id ): string {
 	if ( 'combined' === $kind ) {
@@ -105,7 +121,8 @@ function varconv_rest_history( WP_REST_Request $request ): array {
 			'kind'         => $r['kind'],
 			'productsHtml' => varconv_history_products_html( $id, $r['kind'], $originals ),
 			'canUndo'      => ! $originals['gone'] && ( 'split' !== $r['kind'] || ! varconv_split_taken_by( $id ) ),
-			'canTrash'     => (bool) $originals['hidden'],
+			'canTrash'     => $originals['hidden'] || ( 'split' === $r['kind'] && varconv_split_hidden( $id ) ),
+			'trashConfirm' => 'split' === $r['kind'] ? __( 'Move this variable product and its variations to the Trash? Its reviews move to the first of its simple products, and its old page redirects there. Variation Converter keeps a copy, so Undo works even after the Trash is emptied.', 'variation-converter-for-woocommerce' ) : varconv_trash_originals_confirm(),
 			'undoConfirm'  => varconv_undo_confirm( $r['kind'], $id ),
 			/* translators: 1: date, 2: time. */
 			'date'         => sprintf( __( '%1$s at %2$s', 'variation-converter-for-woocommerce' ), wp_date( (string) get_option( 'date_format' ), $r['time'] ), wp_date( (string) get_option( 'time_format' ), $r['time'] ) ),
@@ -197,21 +214,21 @@ function varconv_rest_history_trash( WP_REST_Request $request ): array {
 		varconv_unlock();
 	}
 	if ( ! $result['done'] && ! $result['errors'] ) {
-		throw new RuntimeException( esc_html__( 'Nothing was moved: none of these conversions has hidden originals left. Only combines whose originals are still hidden can move them to the Trash.', 'variation-converter-for-woocommerce' ) );
+		throw new RuntimeException( esc_html__( 'Nothing was moved: none of these conversions has hidden originals left.', 'variation-converter-for-woocommerce' ) );
 	}
 	if ( $result['errors'] ) {
 		/* translators: 1: number of products moved to the Trash, 2: why others were not, one reason after another. */
 		return array( 'notice' => varconv_rest_notice( 'error', esc_html( sprintf( __( 'Moved %1$d originals to the Trash. Not moved: %2$s', 'variation-converter-for-woocommerce' ), $result['products'], implode( ' ', $result['errors'] ) ) ) ) );
 	}
 	$html = esc_html( sprintf(
-		/* translators: %d: number of simple products moved to the Trash. */
-		_n( 'Moved %d original simple product to the Trash. Its reviews are on the variable product now, and its old page redirects there. Undo brings it back, even after the Trash is emptied.', 'Moved %d original simple products to the Trash. Their reviews are on the variable product now, and their old pages redirect there. Undo brings them back, even after the Trash is emptied.', $result['products'], 'variation-converter-for-woocommerce' ),
+		/* translators: %d: number of products moved to the Trash. */
+		_n( 'Moved %d original product to the Trash. Its reviews are on the product that replaced it, and its old page redirects there. Undo brings it back, even after the Trash is emptied.', 'Moved %d original products to the Trash. Their reviews are on the products that replaced them, and their old pages redirect there. Undo brings them back, even after the Trash is emptied.', $result['products'], 'variation-converter-for-woocommerce' ),
 		$result['products']
 	) );
 	if ( $result['skipped'] ) {
 		$html .= ' ' . esc_html( sprintf(
 			/* translators: %d: number of conversions skipped. */
-			_n( 'Skipped %d conversion with no hidden originals (a split, a Made simple, or originals already in the Trash).', 'Skipped %d conversions with no hidden originals (splits, Made simple, or originals already in the Trash).', $result['skipped'], 'variation-converter-for-woocommerce' ),
+			_n( 'Skipped %d conversion with no hidden originals (a Made simple, or originals already in the Trash).', 'Skipped %d conversions with no hidden originals (Made simple, or originals already in the Trash).', $result['skipped'], 'variation-converter-for-woocommerce' ),
 			$result['skipped']
 		) );
 	}

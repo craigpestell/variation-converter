@@ -143,11 +143,12 @@ function varconv_rest_split( WP_REST_Request $request ): array {
 	return array(
 		'removed' => true,
 		'notice'  => varconv_review_with( varconv_rest_notice( 'success', wp_kses_post( sprintf(
-			/* translators: 1: product name, 2: number of simple products, 3: link to the History tab. */
-			_n( 'Split %1$s into %2$d simple product. The variable product is now hidden; Undo is in <a href="%3$s">History</a>.', 'Split %1$s into %2$d simple products. The variable product is now hidden; Undo is in <a href="%3$s">History</a>.', count( $created ), 'variation-converter-for-woocommerce' ),
+			/* translators: 1: product name, 2: number of simple products, 3: link to the History tab, 4: where the variable product is now and what Undo does. */
+			_n( 'Split %1$s into %2$d simple product. %4$s Find it in <a href="%3$s">History</a>.', 'Split %1$s into %2$d simple products. %4$s Find it in <a href="%3$s">History</a>.', count( $created ), 'variation-converter-for-woocommerce' ),
 			esc_html( get_post_field( 'post_title', $id, 'raw' ) ),
 			count( $created ),
-			esc_url( varconv_url( array( 'tab' => 'history' ) ) )
+			esc_url( varconv_url( array( 'tab' => 'history' ) ) ),
+			esc_html( varconv_split_state_text( $id ) )
 		) ) ) ),
 	);
 }

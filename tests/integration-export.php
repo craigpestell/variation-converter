@@ -216,9 +216,13 @@ try {
 		$split[ $v->save() ] = 'VC Export Apron ' . $label;
 	}
 	WC_Product_Variable::sync( $parent_id );
+	// Kept hidden, as splits were before they went to the Trash.
+	add_filter( 'varconv_trash_after_split', '__return_false' );
 	$made = varconv_split_product( $parent_id, $split );
+	remove_filter( 'varconv_trash_after_split', '__return_false' );
 	$names += array_fill_keys( $made, '' );
 	check( array_keys( exported( array_merge( array( $parent_id ), array_keys( $split ), $made ) ) ), $made, 'a split product once' );
+	varconv_split_undo( $parent_id );
 	echo "Export integration tests passed.\n";
 } finally {
 	if ( $parent_id ) {

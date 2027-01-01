@@ -238,14 +238,13 @@ try {
 	check( $blue->get_catalog_visibility(), 'visible', 'still visible' );
 	check( in_array( $keys[1], array_column( varconv_history(), 'id' ), true ), false, 'gone from History' );
 
-	// A removed variable product emptied from the Trash: its simple products stay, out of History.
+	// A removed variable product emptied from the Trash: its simple products stay, in History (integration-variable-trash.php).
 	$last = varconv_take_out( $parent_id, array_fill_keys( array_values( $variations ), '' ) );
 	$cleanup = array_merge( $cleanup, $last );
 	check( get_post_status( $parent_id ), 'trash', 'trashed again' );
 	wp_delete_post( $parent_id, true );
 	check( get_post_status( $last[0] ), 'publish', 'simple product stays' );
-	check( get_post_meta( $last[0], VARCONV_TAKEN_META, true ), '', 'link forgotten' );
-	check( in_array( $last[0], array_column( varconv_history(), 'id' ), true ), false, 'out of History' );
+	check( in_array( $last[0], array_column( varconv_history(), 'id' ), true ), true, 'still in History' );
 
 	echo "Make simple integration tests passed.\n";
 } finally {

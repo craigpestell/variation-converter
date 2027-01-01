@@ -7,7 +7,7 @@
  *
  * A copy is one row of the plugin's own table: the product's post row, every meta row (other plugins' too), its terms
  * and the media attached to it, as JSON. A variation that was made simple is copied the same way
- * (made-simple-trash.php). It is a table, not meta on the variation, because WordPress loads all of a
+ * (made-simple-trash.php), as are a product that was split or emptied and its variations (variable-trash.php). It is a table, not meta on the variation, because WordPress loads all of a
  * variation's meta whenever a shopper sees it. Reviews aren't in it: they move to the variable product and move back.
  * What another plugin keeps about the product in tables of its own is not in it either.
  *
@@ -20,8 +20,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Set once the table exists, so a store that has never needed a copy has no table and makes no queries to one.
+// Set once the table exists, so a store that has never needed a copy has no table and makes no queries to one. Its
+// value is the table's version: 2 added kind and slug.
 const VARCONV_COPIES_OPTION = 'varconv_copies';
+const VARCONV_COPIES_VERSION = '2';
 
 function varconv_copies_table(): string {
 	global $wpdb;
@@ -38,13 +40,16 @@ function varconv_copies_install(): void {
   parent_id bigint(20) unsigned NOT NULL DEFAULT 0,
   sku varchar(191) NOT NULL DEFAULT '',
   name text NOT NULL,
+  kind varchar(20) NOT NULL DEFAULT '',
+  slug varchar(200) NOT NULL DEFAULT '',
   saved datetime NOT NULL,
   data longtext NOT NULL,
   PRIMARY KEY  (product_id),
-  KEY parent_id (parent_id)
+  KEY parent_id (parent_id),
+  KEY kind_slug (kind,slug(100))
 ) {$wpdb->get_charset_collate()};"
 	);
-	update_option( VARCONV_COPIES_OPTION, '1', true );
+	update_option( VARCONV_COPIES_OPTION, VARCONV_COPIES_VERSION, true );
 }
 
 // Deleting a site of a network deletes its copies with its products.
@@ -93,6 +98,18 @@ function varconv_copy_read( int $id ): ?array {
 	);
 }
 
+/** What a copy is of: a variation, a product that was split or emptied (variable-trash.php), or '' for an original. */
+function varconv_copy_kind( array $copy ): string {
+	if ( 'product_variation' === $copy['post']['post_type'] ) {
+		return 'variation';
+	}
+	$meta = array_column( $copy['meta'], 1, 0 );
+	if ( '' !== (string) ( $meta[ VARCONV_SPLIT_META ] ?? '' ) ) {
+		return 'split';
+	}
+	return '' !== (string) ( $meta[ VARCONV_TAKEN_ALL_META ] ?? '' ) ? 'emptied' : '';
+}
+
 /**
  * Saves a copy of an original, replacing an older one, and reads it back.
  *
@@ -106,7 +123,7 @@ function varconv_copy_save( int $id, int $parent_id ): void {
 	$data = $product ? json_encode( $product ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- as above.
 	$stored = null;
 	if ( $data ) {
-		if ( ! get_option( VARCONV_COPIES_OPTION ) ) {
+		if ( VARCONV_COPIES_VERSION !== get_option( VARCONV_COPIES_OPTION ) ) {
 			varconv_copies_install();
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -115,6 +132,8 @@ function varconv_copy_save( int $id, int $parent_id ): void {
 			'parent_id'  => $parent_id,
 			'sku'        => mb_substr( (string) get_post_meta( $id, '_sku', true ), 0, 191 ),
 			'name'       => $product['post']['post_title'],
+			'kind'       => varconv_copy_kind( $product ),
+			'slug'       => $product['post']['post_name'],
 			'saved'      => current_time( 'mysql', true ),
 			'data'       => $data,
 		) );
@@ -133,7 +152,7 @@ function varconv_copy_save( int $id, int $parent_id ): void {
  * The copies there are of these products, without their data.
  *
  * @param int[] $ids
- * @return array<int,array{parent:int,sku:string,name:string}> By product ID, in the order given.
+ * @return array<int,array{parent:int,sku:string,name:string,saved:string}> By product ID, in the order given.
  */
 function varconv_copies( array $ids ): array {
 	global $wpdb;
@@ -144,10 +163,10 @@ function varconv_copies( array $ids ): array {
 	$found = array();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	foreach ( $wpdb->get_results( $wpdb->prepare(
-		'SELECT product_id, parent_id, sku, name FROM %i WHERE product_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders only.
+		'SELECT product_id, parent_id, sku, name, saved FROM %i WHERE product_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders only.
 		array_merge( array( varconv_copies_table() ), $ids )
 	) ) as $row ) {
-		$found[ (int) $row->product_id ] = array( 'parent' => (int) $row->parent_id, 'sku' => (string) $row->sku, 'name' => (string) $row->name );
+		$found[ (int) $row->product_id ] = array( 'parent' => (int) $row->parent_id, 'sku' => (string) $row->sku, 'name' => (string) $row->name, 'saved' => (string) $row->saved );
 	}
 	return array_intersect_key( array_replace( array_flip( $ids ), $found ), $found );
 }
@@ -198,15 +217,36 @@ function varconv_meta_swap( string $type, string $key, int $old, int $new ): voi
 	}
 }
 
+/** The same for every record that names a product or variation by ID, when a rebuilt one got a new ID. */
+function varconv_swap_id( int $old, int $new ): void {
+	foreach ( array( VARCONV_TWIN_META, VARCONV_TAKEN_META, VARCONV_TAKEN_WAS_META, VARCONV_SPLIT_FROM_META ) as $key ) {
+		varconv_meta_swap( 'post', $key, $old, $new );
+	}
+	varconv_meta_swap( 'comment', VARCONV_REVIEW_FROM_META, $old, $new );
+}
+
+/** Removes the rows varconv_copy_restore() put in, and nothing else: no hooks, as the product never was complete. */
+function varconv_rows_delete( int $id ): void {
+	global $wpdb;
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->delete( $wpdb->term_relationships, array( 'object_id' => $id ) );
+	$wpdb->delete( $wpdb->postmeta, array( 'post_id' => $id ) );
+	$wpdb->delete( $wpdb->posts, array( 'ID' => $id ) );
+	$wpdb->delete( $wpdb->wc_product_meta_lookup, array( 'product_id' => $id ) );
+	// phpcs:enable
+	clean_post_cache( $id );
+}
+
 /**
  * Rebuilds a deleted original from its copy, as it was: hidden, in its combined product, with its reviews back. The
  * caller (Undo, Make simple) then shows it again. Also rebuilds a variation that was made simple, still disabled, for
- * Undo of that (made-simple-trash.php).
+ * Undo of that (made-simple-trash.php), and a split or emptied product and its variations (variable-trash.php).
  *
+ * @param int $parent_id For a variation: the variable product to put it in, when that has a new ID.
  * @return int Its ID: the old one, unless something else has that now.
  * @throws RuntimeException When it can't be rebuilt; nothing is left half made, and the copy is kept.
  */
-function varconv_copy_restore( int $old_id ): int {
+function varconv_copy_restore( int $old_id, int $parent_id = 0 ): int {
 	global $wpdb;
 	$copy = varconv_copy_data( $old_id );
 	/* translators: %d: product ID. */
@@ -215,6 +255,9 @@ function varconv_copy_restore( int $old_id ): int {
 		throw new RuntimeException( esc_html( $failed ) );
 	}
 	$post = $copy['post'];
+	if ( $parent_id ) {
+		$post['post_parent'] = $parent_id;
+	}
 	$slug = (string) $post['post_name'];
 	$post['post_name'] = wp_unique_post_slug( $slug, $old_id, $post['post_status'], $post['post_type'], (int) $post['post_parent'] );
 	// The rows go back as they were: wp_insert_post() would clean and date them anew, and let other plugins act on a
@@ -238,10 +281,7 @@ function varconv_copy_restore( int $old_id ): int {
 	}
 	if ( ! $ok ) {
 		if ( $id ) {
-			$wpdb->delete( $wpdb->term_relationships, array( 'object_id' => $id ) );
-			$wpdb->delete( $wpdb->postmeta, array( 'post_id' => $id ) );
-			$wpdb->delete( $wpdb->posts, array( 'ID' => $id ) );
-			clean_post_cache( $id );
+			varconv_rows_delete( $id );
 		}
 		throw new RuntimeException( esc_html( $failed ) );
 	}
@@ -251,16 +291,12 @@ function varconv_copy_restore( int $old_id ): int {
 			clean_post_cache( $media );
 		}
 	}
-	$original = 'product' === $post['post_type'];
-	$parent_id = $original ? (int) get_post_meta( $id, VARCONV_PARENT_META, true ) : (int) $post['post_parent'];
-	if ( $id !== $old_id && ! $original ) {
-		// The simple product made from it.
-		varconv_meta_swap( 'post', VARCONV_TAKEN_META, $old_id, $id );
-		varconv_meta_swap( 'post', VARCONV_TAKEN_WAS_META, $old_id, $id );
-	} elseif ( $id !== $old_id ) {
-		// The records that name it by ID: its variation, its reviews, and the combine's and a split's lists.
-		varconv_meta_swap( 'post', VARCONV_TWIN_META, $old_id, $id );
-		varconv_meta_swap( 'comment', VARCONV_REVIEW_FROM_META, $old_id, $id );
+	// Something may have asked for its meta while it was deleted, and "none" was cached.
+	wp_cache_delete( $id, 'post_meta' );
+	$parent_id = (int) get_post_meta( $id, VARCONV_PARENT_META, true );
+	if ( $id !== $old_id ) {
+		// The records that name it by ID, and for an original the combine's and a split's lists.
+		varconv_swap_id( $old_id, $id );
 		foreach ( array( VARCONV_META => $parent_id, VARCONV_SPLIT_META => (int) get_post_meta( $id, VARCONV_SPLIT_FROM_META, true ) ) as $key => $holder ) {
 			$list = $holder ? json_decode( (string) get_post_meta( $holder, $key, true ), true ) : null;
 			if ( is_array( $list ) ) {
@@ -283,7 +319,8 @@ function varconv_copy_restore( int $old_id ): int {
 		$store->update_product_sales( $id, 0, 'increase' );
 	}
 	wc_delete_product_transients( $id );
-	if ( ! $original ) {
+	if ( ! $parent_id ) {
+		// Not an original: a variation, or a variable product.
 		varconv_copy_delete( $old_id );
 		return $id;
 	}
@@ -307,6 +344,11 @@ function varconv_copy_restore( int $old_id ): int {
  * @throws RuntimeException When it is still in a combined product, or there is nothing to bring it back from.
  */
 function varconv_restore_original( int $id ): int {
+	$copy = varconv_copy_data( $id );
+	if ( $copy && '' !== varconv_copy_kind( $copy ) ) {
+		/* translators: %d: product ID. */
+		throw new RuntimeException( esc_html( sprintf( __( 'Product %d is not an original of a combined product.', 'variation-converter-for-woocommerce' ), $id ) ) );
+	}
 	$parent_id = (int) ( varconv_copies( array( $id ) )[ $id ]['parent'] ?? get_post_meta( $id, VARCONV_PARENT_META, true ) );
 	if ( $parent_id && 'product' === get_post_type( $parent_id ) ) {
 		/* translators: 1: product ID, 2: variable product ID. */

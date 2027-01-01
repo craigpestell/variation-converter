@@ -38,7 +38,7 @@ Every role reads this file first. It holds everything specific to the variation 
 
 ## Rules every role keeps
 
-- Never lose a merchant's products or data. A combine moves its originals to the Trash only after a full copy of each is saved and read back (`includes/copies.php`), and Undo must work from the Trash and from the copy. Combines made before copies existed keep hidden originals until the merchant chooses Trash originals. The plugin never deletes an original for good itself, and keeps originals hidden when the Trash is off. A split hides the variable product.
+- Never lose a merchant's products or data. A conversion moves what it replaces (a combine's originals, a Make simple variation, a split's variable product) to the Trash only after a full copy of each is saved and read back (`includes/copies.php`), and Undo must work from the Trash and from the copy. Conversions made before copies existed keep hidden originals until the merchant chooses Trash originals. The plugin never deletes an original for good itself, and keeps originals hidden when the Trash is off.
 - The admin page is built from WordPress's components (`@wordpress/components`) first and the plugin's own (`src/components`) second; a new component of our own gets a story. Screens that WordPress or WooCommerce draw (Products list, Quick Edit, the Variations panel) stay PHP.
 - Every admin action checks `manage_woocommerce` and a nonce (the REST nonce for the app's routes); input is sanitized and output escaped. Plugin Check must pass.
 - No remote calls, tracking or analytics from the plugin.

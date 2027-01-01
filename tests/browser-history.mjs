@@ -31,7 +31,7 @@ export default async function ({ page, go, shot, problems }) {
 	await row(page, 'VC History Mug 28').locator('input[type="checkbox"]').check();
 	await bulk('trash_originals');
 	await confirm('Move to Trash');
-	await until(page, async () => /Moved 4 original simple products to the Trash/.test(await text(notices)), 'the checked combines move their originals to the Trash');
+	await until(page, async () => /Moved 4 original products to the Trash/.test(await text(notices)), 'the checked combines move their originals to the Trash');
 	await settled(page);
 	check(/in the Trash/.test(await text(row(page, 'VC History Mug 29'))), 'the row says its originals are in the Trash');
 

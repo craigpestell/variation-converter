@@ -90,7 +90,7 @@ try {
 
 	// Each SKU is on three products now (the split's variation, the simple product, the new variation); all still save.
 	$new_variation = wc_get_product( wc_get_product( $combined )->get_children()[0] );
-	$old_variation = wc_get_product( array_search( $small, varconv_twins( $tee, $made ), true ) );
+	$old_variation = wc_get_product( array_key_first( $names ) );
 	check( refused( static fn() => $new_variation->set_sku( $new_variation->get_sku() ) ), '', 'new variation keeps its SKU' );
 	check( refused( static fn() => $old_variation->set_sku( $old_variation->get_sku() ) ), '', 'split variation keeps its SKU' );
 	check( refused( static fn() => wc_get_product( $small )->set_sku( $tag . '-Small' ) ), '', 'hidden original keeps its SKU' );

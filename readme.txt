@@ -70,7 +70,7 @@ Say the scan found "Syrup Vanilla" (250ml, 750ml) and "Syrup Caramel" (250ml, 75
 
 = Splitting a variable product =
 
-Open the **Split** tab, or click **Split into simple products** under any variable product in **Products > All Products**. Each variation gets a suggested name ("Classic Tee Black") that you can edit. Click **Split** and each checked variation becomes a simple product. The variable product is hidden, not deleted, and Undo in **History** brings it back.
+Open the **Split** tab, or click **Split into simple products** under any variable product in **Products > All Products**. Each variation gets a suggested name ("Classic Tee Black") that you can edit. Click **Split** and each checked variation becomes a simple product. The variable product moves to the Trash, the plugin keeps its own copy of it, and Undo in **History** brings it back.
 
 A variable product the plugin made offers Undo instead of Split, so you get your original products back rather than new copies.
 
@@ -83,7 +83,7 @@ A variable product the plugin made offers Undo instead of Split, so you get your
 = For developers =
 
 * WP-CLI: `wp varconv combine` creates the suggested groups (with `--dry-run`), and `wp varconv undo` reverses a conversion. Run `wp help varconv` for the options.
-* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_trash_after_combine` (which originals go to the Trash after a combine; return an empty array to keep them all hidden), `varconv_trash_made_simple` (the same for variations after Make simple), `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave exports as they are), `varconv_export_as_simple` (return true for WP All Export files that read as if every variation were a simple product) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
+* Filters: `varconv_scan_products`, `varconv_brand_names`, `varconv_collections`, `varconv_variation_meta`, `varconv_trash_after_combine` (which originals go to the Trash after a combine; return an empty array to keep them all hidden), `varconv_trash_made_simple` (the same for variations after Make simple), `varconv_trash_after_split` (return false to keep a split variable product hidden instead), `varconv_redirect_url`, `varconv_sitemap_skip_originals` (return false to keep hidden originals in the sitemap), `varconv_export_skip_originals` and `varconv_export_full_titles` (return false to leave exports as they are), `varconv_export_as_simple` (return true for WP All Export files that read as if every variation were a simple product) and `varconv_quick_edit_variant_stock` (turn the Quick Edit variant stock box on for other variable products, or off).
 * Source, issues and pull requests on [GitHub](https://github.com/craigpestell/variation-converter).
 
 == Installation ==
@@ -116,7 +116,7 @@ Combining moves the original simple products to the Trash, after saving a full c
 
 A few originals stay hidden instead: those in a grouped product, a Product Bundles bundle or a menu, which would lose them, and all of them if your site has the Trash turned off.
 
-Splitting hides the variable product and deletes nothing.
+Splitting does the same with the variable product and its variations: they go to the Trash with a copy kept, and the reviews move to the first of the new products until you undo it.
 
 Deleting the plugin doesn't change your products, and it leaves the copies in the database in case you install it again. To remove them too, add `define( 'VARCONV_REMOVE_COPIES', true );` to wp-config.php before you delete the plugin.
 

@@ -114,7 +114,7 @@ try {
 	$cleanup = array_merge( $cleanup, array_values( $colors ) );
 	$made = varconv_split_product( $mug_id, array( $colors['Blue'] => 'VC Undo Mug Blue', $colors['Green'] => 'VC Undo Mug Green' ) );
 	$cleanup = array_merge( $cleanup, $made );
-	check( varconv_twins( $mug_id, array_reverse( $made ) ), array( $colors['Green'] => $made[1], $colors['Blue'] => $made[0] ), 'twins by recorded ID' );
+	check( array_map( static fn( $id ) => (int) get_post_meta( $id, VARCONV_TWIN_META, true ), $made ), array( $colors['Blue'], $colors['Green'] ), 'twins by recorded ID' );
 	foreach ( array( 'VC Undo Mug Blue' => 2, 'VC Undo Mug Green' => 3 ) as $name => $stock ) {
 		foreach ( $made as $id ) {
 			$p = wc_get_product( $id );

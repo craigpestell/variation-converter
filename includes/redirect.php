@@ -6,8 +6,9 @@
  * that product, and when every variant was made simple and the variable product removed, its old URL sends shoppers to
  * the first of them (or to the one its variant URL names). An original moved to the Trash after a combine (Trash
  * originals) keeps sending its old URL to its variation, even once deleted for good. A variant URL with an attribute
- * value that was renamed since (rename-value.php) goes to the one with the new value. A combined product cannot be split (it is undone instead), and products split into simple products are
- * left as they are.
+ * value that was renamed since (rename-value.php) goes to the one with the new value. The same goes for a
+ * variable product that was split and moved to the Trash; one that stays hidden keeps its page. A combined product
+ * cannot be split (it is undone instead).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -71,8 +72,8 @@ function varconv_made_simple_url( int $parent_id, array $query ): string {
 }
 
 /**
- * Where the old URL of a variable product Make simple removed (every variant made simple, take-out.php) goes: the
- * simple product its variant URL names, else the first of its published simple products. Empty when $slug names no
+ * Where the old URL of a variable product that was split, or that Make simple removed (every variant made simple,
+ * take-out.php), goes: the simple product its variant URL names, else the first of its published simple products. Empty when $slug names no
  * such product.
  *
  * @param string              $slug  The product slug the request asked for.
@@ -85,20 +86,30 @@ function varconv_removed_url( string $slug, array $query ): string {
 	// (the Trash turned off) keeps its slug.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$parent_id = (int) $wpdb->get_var( $wpdb->prepare(
-		"SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+		"SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key IN ( %s, %s )
 		LEFT JOIN {$wpdb->postmeta} d ON d.post_id = p.ID AND d.meta_key = '_wp_desired_post_slug'
 		WHERE p.post_type = 'product' AND ( ( p.post_status = 'trash' AND d.meta_value = %s ) OR ( p.post_status = 'private' AND p.post_name = %s ) )
 		ORDER BY p.ID DESC LIMIT 1",
 		VARCONV_TAKEN_ALL_META,
+		VARCONV_SPLIT_META,
 		$slug,
 		$slug
 	) );
-	$saved = $parent_id ? json_decode( (string) get_post_meta( $parent_id, VARCONV_TAKEN_ALL_META, true ), true ) : null;
-	if ( ! is_array( $saved ) || empty( $saved['variations'] ) ) {
+	// Deleted from the Trash since: its copy has the slug.
+	$parent_id = $parent_id ?: (int) max( array( 0, ...varconv_saved_variables( 'split', $slug ), ...varconv_saved_variables( 'emptied', $slug ) ) );
+	if ( ! $parent_id || '' === $slug ) {
 		return '';
 	}
-	$query = array_merge( $query, varconv_renamed_query( $parent_id, $query ) );
-	return varconv_made_simple_redirect( varconv_made_simple_target( array_map( 'intval', (array) $saved['variations'] ), varconv_query_attributes( $query ), true ), $parent_id );
+	$saved = json_decode( varconv_kept_meta( $parent_id, VARCONV_TAKEN_ALL_META ), true );
+	$variations = is_array( $saved ) && ! empty( $saved['variations'] ) ? array_map( 'intval', (array) $saved['variations'] ) : varconv_all_variations( $parent_id );
+	$chosen = varconv_query_attributes( array_merge( $query, varconv_renamed_query( $parent_id, $query ) ) );
+	$target = varconv_made_simple_target( $variations, $chosen, false );
+	if ( ! $target ) {
+		// The simple product its reviews went to, else any other that is published.
+		$heir = varconv_variable_heir( $parent_id );
+		$target = $heir && 'publish' === get_post_status( $heir ) ? $heir : varconv_made_simple_target( $variations, $chosen, true );
+	}
+	return varconv_made_simple_redirect( $target, $parent_id );
 }
 
 /**
@@ -136,7 +147,7 @@ function varconv_made_simple_target( array $children, array $chosen, bool $first
 			continue;
 		}
 		// Still made simple, or since combined again (the simple product's page then sends shoppers on to its variation).
-		$simple = varconv_taken_simple( $child ) ?: varconv_taken_was( $child );
+		$simple = varconv_replacement( $child );
 		$live = $simple && ( 'product_variation' === get_post_type( $simple ) ? '' !== varconv_variant_url( $simple ) && 'publish' === get_post_status( wp_get_post_parent_id( $simple ) ) : 'publish' === get_post_status( $simple ) );
 		if ( $live && ! $fallback ) {
 			$fallback = $simple;

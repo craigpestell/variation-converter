@@ -194,15 +194,16 @@ class Varconv_CLI_Command {
 	/**
 	 * Moves the hidden original simple products of combined variable products to the Trash. Their reviews move to the
 	 * variable product and their old URLs keep redirecting to it. A copy of each is kept, so the combine can be undone
-	 * even after the Trash is emptied. New combines do this themselves. Refuses when the Trash is turned off.
+	 * even after the Trash is emptied. For a product that was split, moves the hidden variable product itself. New
+	 * conversions do this themselves. Refuses when the Trash is turned off.
 	 *
 	 * ## OPTIONS
 	 *
 	 * [<id>...]
-	 * : IDs of variable products made by combining.
+	 * : IDs of variable products that were combined or split here.
 	 *
 	 * [--all]
-	 * : Every variable product made by combining that still has hidden originals.
+	 * : Every conversion that still has hidden originals.
 	 *
 	 * [--yes]
 	 * : Do not ask first.
@@ -217,11 +218,11 @@ class Varconv_CLI_Command {
 	 */
 	public function trash_originals( $args, $options ) {
 		$all = ! empty( $options['all'] );
-		$ids = $all ? array_values( array_filter( varconv_created(), static fn( $id ) => (bool) varconv_originals( $id )['hidden'] ) ) : array_map( 'intval', $args );
+		$ids = $all ? array_values( array_merge( array_filter( varconv_created(), static fn( $id ) => (bool) varconv_originals( $id )['hidden'] ), array_filter( varconv_split_list(), 'varconv_split_hidden' ) ) ) : array_map( 'intval', $args );
 		if ( ! $ids ) {
-			WP_CLI::error( $all ? 'No combined product has hidden originals.' : 'Give the IDs of combined variable products, or --all.' );
+			WP_CLI::error( $all ? 'No conversion has hidden originals.' : 'Give the IDs of combined or split variable products, or --all.' );
 		}
-		WP_CLI::confirm( sprintf( 'Move the hidden originals of %d combined products to the Trash?', count( $ids ) ), $options );
+		WP_CLI::confirm( sprintf( 'Move the hidden originals of %d conversions to the Trash?', count( $ids ) ), $options );
 		$done = 0;
 		foreach ( $ids as $id ) {
 			try {
@@ -231,7 +232,7 @@ class Varconv_CLI_Command {
 				WP_CLI::warning( $id . "\t" . $e->getMessage() );
 			}
 		}
-		$summary = sprintf( 'Moved the originals of %d of %d combined products to the Trash.', $done, count( $ids ) );
+		$summary = sprintf( 'Moved the originals of %d of %d conversions to the Trash.', $done, count( $ids ) );
 		$done < count( $ids ) ? WP_CLI::error( $summary ) : WP_CLI::success( $summary );
 	}
 
@@ -255,7 +256,7 @@ class Varconv_CLI_Command {
 	public function restore_original( $args ) {
 		global $wpdb;
 		if ( ! $args ) {
-			$rows = get_option( VARCONV_COPIES_OPTION ) ? $wpdb->get_results( $wpdb->prepare( "SELECT c.product_id, c.sku, c.name FROM %i c LEFT JOIN {$wpdb->posts} p ON p.ID = c.parent_id AND p.post_type = 'product' WHERE p.ID IS NULL ORDER BY c.product_id", varconv_copies_table() ) ) : array(); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$rows = VARCONV_COPIES_VERSION === get_option( VARCONV_COPIES_OPTION ) ? $wpdb->get_results( $wpdb->prepare( "SELECT c.product_id, c.sku, c.name FROM %i c LEFT JOIN {$wpdb->posts} p ON p.ID = c.parent_id AND p.post_type = 'product' WHERE p.ID IS NULL AND c.kind = '' ORDER BY c.product_id", varconv_copies_table() ) ) : array(); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			foreach ( $rows as $row ) {
 				WP_CLI::log( implode( "\t", array( $row->product_id, $row->sku, $row->name ) ) );
 			}

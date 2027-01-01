@@ -26,6 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 const VARCONV_OLD_SLUG_META = '_varconv_old_slug';
 const VARCONV_REVIEW_FROM_META = '_varconv_review_from';
+const VARCONV_REVIEW_BEFORE_META = '_varconv_review_before';
 
 /**
  * The original simple products of a combined variable product, by state: still hidden, in the Trash, deleted for
@@ -63,6 +64,11 @@ function varconv_originals( int $parent_id ): array {
  * @throws RuntimeException When there is nothing to move, or an original could not be copied; the others are moved.
  */
 function varconv_trash_originals( int $parent_id, ?array $only = null ): int {
+	if ( varconv_split_hidden( $parent_id ) ) {
+		// A split's original is the variable product itself.
+		varconv_trash_variable( $parent_id );
+		return 1;
+	}
 	$parent = wc_get_product( $parent_id );
 	if ( ! $parent instanceof WC_Product_Variable || '' === (string) $parent->get_meta( VARCONV_META ) ) {
 		/* translators: %d: product ID. */
@@ -117,7 +123,11 @@ function varconv_hand_over( int $id, int $parent_id ): void {
 	if ( $variation_id ) {
 		update_post_meta( $variation_id, VARCONV_TWIN_META, (string) $id );
 		// A product Make simple once made: the old variant URL it stands for (redirect.php) now leads to this variation.
+		// So does one a split made.
 		$was = (string) get_post_meta( $id, VARCONV_TAKEN_WAS_META, true );
+		if ( '' === $was && '' !== (string) get_post_meta( $id, VARCONV_SPLIT_FROM_META, true ) ) {
+			$was = (string) get_post_meta( $id, VARCONV_TWIN_META, true );
+		}
 		if ( '' !== $was ) {
 			update_post_meta( $variation_id, VARCONV_TAKEN_WAS_META, $was );
 		}
@@ -186,8 +196,8 @@ function varconv_sold_inside( array $ids ): array {
 }
 
 /**
- * Trash originals for several History rows. Rows with nothing to move (a split, a Made simple, or a combine whose
- * originals are already in the Trash) are skipped and counted, so "select all" and then this action does every combine
+ * Trash originals for several History rows. Rows with nothing to move (a Made simple, or a conversion
+ * whose originals are already in the Trash) are skipped and counted, so "select all" and then this action does every combine
  * it can. A combine that fails is reported and the rest carry on. $stop, checked before each, ends the run early
  * when it returns true.
  *
@@ -202,7 +212,7 @@ function varconv_trash_originals_many( array $ids, ?callable $stop = null ): arr
 			break;
 		}
 		++$out['ran'];
-		if ( ! in_array( $id, $combined, true ) || ! varconv_originals( $id )['hidden'] ) {
+		if ( ! varconv_split_hidden( $id ) && ( ! in_array( $id, $combined, true ) || ! varconv_originals( $id )['hidden'] ) ) {
 			++$out['skipped'];
 			continue;
 		}
@@ -260,20 +270,7 @@ function varconv_original_untrashed( $post_id ): void {
 function varconv_original_back( int $id, string $slug ): void {
 	varconv_copy_delete( $id );
 	$parent_id = (int) get_post_meta( $id, VARCONV_PARENT_META, true );
-	$back = get_comments(
-		array(
-			'post_id'    => $parent_id,
-			'status'     => 'all',
-			'type'       => 'all',
-			'fields'     => 'ids',
-			'meta_key'   => VARCONV_REVIEW_FROM_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- a few reviews of one product.
-			'meta_value' => (string) $id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- as above.
-		)
-	);
-	foreach ( $back as $comment_id ) {
-		varconv_comment_to( (int) $comment_id, $id );
-		delete_comment_meta( (int) $comment_id, VARCONV_REVIEW_FROM_META );
-	}
+	varconv_reviews_back( $id, $id );
 	if ( '' !== $slug ) {
 		delete_post_meta( $parent_id, VARCONV_OLD_SLUG_META, $slug );
 		foreach ( varconv_twins( $parent_id, array( $id ) ) as $variation_id => $simple_id ) {
@@ -368,6 +365,37 @@ function varconv_add_to_cart_id( $product_id ) {
 	return varconv_variation_for( $id ) ?: ( varconv_sold_as( $id ) ?: $product_id );
 }
 
+/**
+ * Gives a product ($to) back the reviews that were moved off it, wherever they are now. $from is the ID it had then.
+ */
+function varconv_reviews_back( int $from, int $to ): void {
+	global $wpdb;
+	// Not get_comments(): without a post ID, WooCommerce leaves product reviews out of it.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$ids = $wpdb->get_col( $wpdb->prepare(
+		"SELECT DISTINCT c.comment_ID FROM {$wpdb->comments} c JOIN {$wpdb->commentmeta} m ON m.comment_id = c.comment_ID
+		WHERE m.meta_key = %s AND m.meta_value IN ( %s, %s )",
+		VARCONV_REVIEW_FROM_META,
+		(string) $from,
+		(string) $to
+	) );
+	$held = array( $to );
+	foreach ( $ids as $comment_id ) {
+		$comment_id = (int) $comment_id;
+		$held[] = (int) get_comment( $comment_id )->comment_post_ID;
+		varconv_comment_to( $comment_id, $to );
+		// Moved twice (a split's simple product that was then combined): the earlier move is still to be undone.
+		$before = (string) get_comment_meta( $comment_id, VARCONV_REVIEW_BEFORE_META, true );
+		delete_comment_meta( $comment_id, VARCONV_REVIEW_BEFORE_META );
+		if ( '' !== $before ) {
+			update_comment_meta( $comment_id, VARCONV_REVIEW_FROM_META, $before );
+		} else {
+			delete_comment_meta( $comment_id, VARCONV_REVIEW_FROM_META );
+		}
+	}
+	array_map( 'varconv_review_counts', array_unique( $held ) );
+}
+
 /** Moves every review (and any other comment) on product $from to product $to, noting where each came from. */
 function varconv_move_reviews( int $from, int $to ): void {
 	$ids = get_comments(
@@ -380,6 +408,10 @@ function varconv_move_reviews( int $from, int $to ): void {
 	);
 	foreach ( $ids as $comment_id ) {
 		if ( varconv_comment_to( (int) $comment_id, $to ) ) {
+			$before = (string) get_comment_meta( (int) $comment_id, VARCONV_REVIEW_FROM_META, true );
+			if ( '' !== $before && (string) $from !== $before ) {
+				update_comment_meta( (int) $comment_id, VARCONV_REVIEW_BEFORE_META, $before );
+			}
 			update_comment_meta( (int) $comment_id, VARCONV_REVIEW_FROM_META, (string) $from );
 		}
 	}

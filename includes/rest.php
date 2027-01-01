@@ -101,10 +101,10 @@ function varconv_rest_notice( string $status, string $html, array $more = array(
 function varconv_rest_product( int $id ): array {
 	return array(
 		'id'      => $id,
-		'name'    => (string) get_post_field( 'post_title', $id, 'raw' ),
+		'name'    => varconv_kept_name( $id ),
 		'state'   => varconv_status_text( $id ),
-		'editUrl' => (string) get_edit_post_link( $id, 'url' ),
-		'viewUrl' => (string) get_permalink( $id ),
+		'editUrl' => varconv_listed( $id ) ? (string) get_edit_post_link( $id, 'url' ) : '',
+		'viewUrl' => varconv_listed( $id ) ? (string) get_permalink( $id ) : '',
 	);
 }
 

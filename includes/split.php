@@ -6,8 +6,8 @@
  *   _varconv_split              on the variable product: JSON list of the simple product IDs made from it
  *   _varconv_split_from         on each new simple product: the variable product it was made from
  *   _varconv_collection_hidden  on the variable product: its catalog visibility before it was hidden
- * The simple products reuse the variations' SKUs, so each SKU exists twice (the variation inside the hidden variable
- * product and the simple product) while the variable product is kept for Undo.
+ * The simple products reuse the variations' SKUs, so the variable product then goes to the Trash with copies kept for
+ * Undo (variable-trash.php); when it can't, it stays hidden and each SKU exists twice.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -85,15 +85,19 @@ function varconv_variables( string $search, int $paged, int $per_page, string $o
 	return array( 'ids' => array_map( 'intval', $query->posts ), 'total' => (int) $query->found_posts );
 }
 
-/** Variable products split here, newest first. */
+/** Variable products split here, newest first: hidden, in the Trash, or deleted with a copy kept. */
 function varconv_split_list(): array {
 	global $wpdb;
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-	return array_map( 'intval', $wpdb->get_col( $wpdb->prepare(
+	$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare(
 		"SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 		WHERE p.post_type = 'product' ORDER BY p.ID DESC",
 		VARCONV_SPLIT_META
 	) ) );
+	// And those deleted from the Trash since, which Undo rebuilds.
+	$ids = array_merge( $ids, varconv_saved_variables( 'split' ) );
+	rsort( $ids );
+	return $ids;
 }
 
 /**
@@ -105,12 +109,14 @@ function varconv_split_list(): array {
 function varconv_history( string $search = '' ): array {
 	$rows = array();
 	foreach ( array( 'combined' => varconv_created(), 'split' => varconv_split_list(), 'taken' => varconv_taken_list() ) as $kind => $ids ) {
+		$copies = varconv_copies( array_filter( $ids, static fn( $id ) => ! get_post( $id ) ) );
 		foreach ( $ids as $id ) {
-			$hay = get_post_field( 'post_title', $id, 'raw' ) . ' ' . get_post_meta( $id, '_sku', true );
+			$copy = $copies[ $id ] ?? null;
+			$hay = $copy ? $copy['name'] . ' ' . $copy['sku'] : get_post_field( 'post_title', $id, 'raw' ) . ' ' . get_post_meta( $id, '_sku', true );
 			if ( '' !== $search && false === stripos( $hay, $search ) ) {
 				continue;
 			}
-			$time = (int) get_post_meta( $id, VARCONV_TIME_META, true );
+			$time = $copy ? (int) strtotime( $copy['saved'] . ' UTC' ) : (int) get_post_meta( $id, VARCONV_TIME_META, true );
 			$rows[] = array(
 				'id'   => $id,
 				'kind' => $kind,
@@ -337,7 +343,7 @@ function varconv_simple_from_variation( WC_Product_Variable $parent, WC_Product_
  * Makes a simple product, with the variable product's status, from each chosen variation of a variable product, with the variation's SKU,
  * prices, stock, weight, size and image. Each takes the variable product's descriptions, categories, tags and other
  * attributes; fields a variation leaves to its parent (weight, tax class, shipping class, image) come from the
- * variable product. The variable product is then hidden from the catalog and search.
+ * variable product. The variable product then goes to the Trash, or is hidden when it can't (variable-trash.php).
  *
  * @param array<int,string> $names Variation ID => new product name.
  * @return int[] The new products' IDs.
@@ -417,6 +423,7 @@ function varconv_split_product( int $parent_id, array $names ): array {
 	$parent->update_meta_data( VARCONV_TIME_META, time() );
 	$parent->set_catalog_visibility( 'hidden' );
 	$parent->save();
+	varconv_trash_after_split( $parent_id );
 	varconv_reindex( array_merge( $created, array( $parent_id ) ) );
 	wc_delete_product_transients( $parent_id );
 	delete_transient( VARCONV_SCAN_TRANSIENT );
@@ -431,7 +438,7 @@ function varconv_split_product( int $parent_id, array $names ): array {
  * @return array<int,string>
  */
 function varconv_split_taken_by( int $parent_id ): array {
-	$ids = array_values( array_filter( array_map( 'intval', (array) json_decode( (string) get_post_meta( $parent_id, VARCONV_SPLIT_META, true ), true ) ) ) );
+	$ids = array_values( array_filter( array_map( 'intval', (array) json_decode( varconv_kept_meta( $parent_id, VARCONV_SPLIT_META ), true ) ) ) );
 	if ( ! $ids ) {
 		return array();
 	}
@@ -480,7 +487,7 @@ function varconv_split_undo_problem( int $parent_id ): string {
  * @return int Simple products deleted.
  */
 function varconv_split_undo( int $parent_id ): int {
-	if ( 'product' !== get_post_type( $parent_id ) || '' === (string) get_post_meta( $parent_id, VARCONV_SPLIT_META, true ) ) {
+	if ( '' === varconv_kept_meta( $parent_id, VARCONV_SPLIT_META ) ) {
 		/* translators: %d: product ID. */
 		throw new RuntimeException( esc_html( sprintf( __( 'Product %d was not split by Variation Converter.', 'variation-converter-for-woocommerce' ), $parent_id ) ) );
 	}
@@ -488,6 +495,8 @@ function varconv_split_undo( int $parent_id ): int {
 	if ( '' !== $problem ) {
 		throw new RuntimeException( esc_html( $problem ) );
 	}
+	// Back first, with its variations and reviews; if that fails nothing is deleted.
+	$parent_id = varconv_variable_back( $parent_id );
 	global $wpdb;
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare(
