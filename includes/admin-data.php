@@ -68,7 +68,7 @@ function varconv_bulk_summary( int $made, int $skip, int $failed ): string {
 
 /** What Trash originals asks before it moves anything. */
 function varconv_trash_originals_confirm(): string {
-	return __( 'Move the hidden original simple products to the Trash? Their reviews move to the variable product and their old pages keep redirecting to it. Variation Converter keeps a copy of each, so Undo works even after the Trash is emptied.', 'variation-converter-for-woocommerce' );
+	return __( 'Move the hidden original products to the Trash? Their reviews move to the product that replaced them, and their old pages redirect there. Variation Converter keeps a copy of each, so Undo works even after the Trash is emptied.', 'variation-converter-for-woocommerce' );
 }
 
 /** Links to products by SKU, or by ID when they have none; a deleted product is named without a link. */
@@ -81,13 +81,18 @@ function varconv_product_links( array $ids ): string {
 	}, $ids ) );
 }
 
+/** Whether a product has an edit screen to link to: it exists and is not in the Trash. */
+function varconv_listed( int $id ): bool {
+	return ! in_array( get_post_status( $id ), array( false, 'trash' ), true );
+}
+
 /**
  * Links to products' edit screens, by their names.
  *
  * @param array<int,string> $names Product ID => name.
  */
 function varconv_named_links( array $names ): string {
-	return implode( ', ', array_map( static fn( $id, $name ) => sprintf( '<a href="%s">%s</a>', esc_url( (string) get_edit_post_link( (int) $id ) ), esc_html( $name ) ), array_keys( $names ), $names ) );
+	return implode( ', ', array_map( static fn( $id, $name ) => varconv_listed( (int) $id ) ? sprintf( '<a href="%s">%s</a>', esc_url( (string) get_edit_post_link( (int) $id ) ), esc_html( $name ) ) : esc_html( $name ), array_keys( $names ), $names ) );
 }
 
 /** @return array<string,string> Note kind => short badge text for the Status column. */
@@ -449,8 +454,9 @@ function varconv_split_from_html( array $ids ): ?array {
 	$from = array();
 	foreach ( $ids as $id ) {
 		$parent_id = (int) get_post_meta( (int) $id, VARCONV_SPLIT_FROM_META, true );
-		if ( $parent_id && 'product' === get_post_type( $parent_id ) ) {
-			$from[ $parent_id ] = (string) get_post_field( 'post_title', $parent_id, 'raw' );
+		$name = $parent_id ? varconv_kept_name( $parent_id ) : '';
+		if ( '' !== $name ) {
+			$from[ $parent_id ] = $name;
 		}
 	}
 	if ( ! $from ) {

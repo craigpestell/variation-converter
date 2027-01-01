@@ -130,7 +130,8 @@ try {
 	check( in_array( $parent_id, varconv_split_list(), true ), true, 'listed in History' );
 	check( in_array( $parent_id, varconv_variables( '', 1, 100 )['ids'], true ), false, 'not offered for split again' );
 	check( array_intersect( $made, array_column( varconv_products(), 'id' ) ), array(), 'new products kept out of the Combine scan' );
-	throws( static fn() => varconv_split_product( $parent_id, $names ), 'already split', 'second split refused' );
+	check( get_post_status( $parent_id ), 'trash', 'parent in the Trash' );
+	throws( static fn() => varconv_split_product( $parent_id, $names ), 'not a variable product that can be split', 'second split refused' );
 
 	check( varconv_split_undo( $parent_id ), 3, 'undo deletes three' );
 	foreach ( $made as $id ) {
@@ -140,7 +141,8 @@ try {
 	check( $parent->get_catalog_visibility(), 'visible', 'parent visible again' );
 	check( (string) $parent->get_meta( VARCONV_SPLIT_META ), '', 'split marker removed' );
 	check( (string) $parent->get_meta( VARCONV_HIDDEN_META ), '', 'visibility marker removed' );
-	check( count( $parent->get_children() ), 4, 'variations untouched' );
+	check( $parent->get_status(), 'publish', 'parent out of the Trash' );
+	check( array_map( 'intval', $parent->get_children() ), $variations, 'variations back' );
 	throws( static fn() => varconv_split_undo( $parent_id ), 'not split', 'undo twice refused' );
 
 	// A product combined here is undone, not split.

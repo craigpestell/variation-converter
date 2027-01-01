@@ -162,8 +162,11 @@ try {
 	check( get_post_status( $parent_id ), 'trash', 'nothing left for sale' );
 	check( varconv_removed_url( $slug, array( 'attribute_size' => 'M' ) ), (string) get_permalink( $first ), 'its old URL still finds the first one' );
 	wp_delete_post( $parent_id, true );
-	check( varconv_copies( array( $new, $v['L'] ) ), array(), 'copies go with the variable product' );
-	check( array( get_post_meta( $first, VARCONV_TAKEN_META, true ), get_post_status( $last ) ), array( '', 'publish' ), 'the simple products stay as ordinary ones' );
+	check( count( varconv_copies( array( $parent_id, $new, $v['L'] ) ) ), 3, 'copies of it all are kept' );
+	check( varconv_take_out_undo( $last ), $v['L'], 'so Undo still works' );
+	wp_delete_post( $parent_id, true );
+	check( varconv_copies( array( $parent_id, $new, $v['L'] ) ), array(), 'copies go with a variable product that was for sale' );
+	check( array( get_post_meta( $first, VARCONV_TAKEN_META, true ), get_post_status( $first ) ), array( '', 'publish' ), 'the simple product stays as an ordinary one' );
 
 	// From before: still disabled in the variable product. Deleting it by hand copies it first.
 	[ $parent_id, $v ] = vcmst_shirt( $tag . 'b', $cat, $cleanup );

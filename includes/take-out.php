@@ -13,10 +13,10 @@
  * product (redirect.php).
  *
  * When no variation is left for sale, the variable product has nothing to sell, so it is moved to the Trash (with
- * its variations, which keeps them for Undo and past orders) and its old URL, and each variant URL, sends shoppers
- * to the simple products. Undo of any of its simple products restores it from the Trash. If the Trash is turned off
- * (EMPTY_TRASH_DAYS is 0) it is made private instead. If it is emptied from the Trash, the simple products stay as
- * ordinary products and leave History.
+ * its variations, after copies of them are saved for Undo, variable-trash.php) and its old URL, and each variant URL, sends shoppers
+ * to the simple products. Undo of any of its simple products restores it from the Trash, or rebuilds it
+ * once that is emptied. If the Trash is turned off (EMPTY_TRASH_DAYS is 0) or a copy can't be saved, it is made private
+ * instead.
  *
  * Markers:
  *   _varconv_taken          on the simple product: the variation it was made from
@@ -90,7 +90,7 @@ function varconv_enabled_children( WC_Product_Variable $parent ): array {
 
 /** Whether Make simple removed this variable product (to the Trash, or private) because no variation was left for sale. */
 function varconv_taken_all( int $parent_id ): bool {
-	return '' !== (string) get_post_meta( $parent_id, VARCONV_TAKEN_ALL_META, true );
+	return '' !== varconv_kept_meta( $parent_id, VARCONV_TAKEN_ALL_META );
 }
 
 /** The simple product made from a variation by Make simple, or 0. */
@@ -347,15 +347,15 @@ function varconv_take_out( int $parent_id, array $names, array $categories = arr
 
 /**
  * Removes a variable product none of whose variations is for sale any more: to the Trash with its variations, or,
- * when the Trash is turned off, made private. Kept either way, so Undo can bring it back.
+ * when the Trash is turned off or a copy can't be saved, made private. Kept either way, so Undo can bring it back.
  *
  * @param int[] $children Its variations, in order, kept for the old variant URLs' redirects.
  */
 function varconv_take_out_remove( int $parent_id, array $children ): void {
 	update_post_meta( $parent_id, VARCONV_TAKEN_ALL_META, wp_json_encode( array( 'variations' => array_values( $children ), 'status' => (string) get_post_status( $parent_id ) ) ) );
-	if ( EMPTY_TRASH_DAYS ) {
-		wp_trash_post( $parent_id );
-	} else {
+	try {
+		varconv_trash_variable( $parent_id );
+	} catch ( RuntimeException $e ) {
 		wp_update_post( array( 'ID' => $parent_id, 'post_status' => 'private' ) );
 	}
 	wc_delete_product_transients( $parent_id );
@@ -368,17 +368,17 @@ function varconv_take_out_remove( int $parent_id, array $children ): void {
 	do_action( 'varconv_made_simple_removed', $parent_id );
 }
 
-/** Brings back a variable product varconv_take_out_remove() removed, with the status it had. */
-function varconv_take_out_restore( int $parent_id ): void {
-	$saved = json_decode( (string) get_post_meta( $parent_id, VARCONV_TAKEN_ALL_META, true ), true );
+/** Brings back a variable product varconv_take_out_remove() removed, with the status it had. Returns its ID. */
+function varconv_take_out_restore( int $parent_id ): int {
+	$saved = json_decode( varconv_kept_meta( $parent_id, VARCONV_TAKEN_ALL_META ), true );
 	if ( ! is_array( $saved ) ) {
-		return;
+		return $parent_id;
 	}
 	// The variations share SKUs and GTINs with the simple products, which WooCommerce would otherwise change on restore.
 	add_filter( 'wc_product_has_unique_sku', '__return_false', 99 );
 	add_filter( 'wc_product_has_global_unique_id', '__return_false', 99 );
-	if ( 'trash' === get_post_status( $parent_id ) ) {
-		wp_untrash_post( $parent_id );
+	if ( 'private' !== get_post_status( $parent_id ) ) {
+		$parent_id = varconv_variable_back( $parent_id );
 	} elseif ( 'private' === get_post_status( $parent_id ) && varconv_status_ok( (string) ( $saved['status'] ?? '' ) ) ) {
 		wp_update_post( array( 'ID' => $parent_id, 'post_status' => $saved['status'] ) );
 	}
@@ -386,6 +386,7 @@ function varconv_take_out_restore( int $parent_id ): void {
 	remove_filter( 'wc_product_has_global_unique_id', '__return_false', 99 );
 	delete_post_meta( $parent_id, VARCONV_TAKEN_ALL_META );
 	wc_delete_product_transients( $parent_id );
+	return $parent_id;
 }
 
 /**
@@ -437,7 +438,7 @@ function varconv_take_out_undo( int $simple_id ): int {
 		throw new RuntimeException( esc_html( sprintf( __( '%1$s cannot go back: its variation %2$d no longer exists.', 'variation-converter-for-woocommerce' ), $simple->get_name( 'edit' ), $variation_id ) ) );
 	}
 	// Back from the Trash first, which restores the variations as they were when it was removed.
-	varconv_take_out_restore( $parent_id );
+	$parent_id = varconv_take_out_restore( $parent_id );
 	$variation_id = varconv_made_simple_back( $variation_id );
 	$variation = wc_get_product( $variation_id );
 	$new = '1' === (string) $simple->get_meta( VARCONV_TAKEN_NEW_META );
@@ -545,7 +546,7 @@ function varconv_made_simple_from( array $simple_ids ): array {
 		$variation_id = (int) get_post_meta( (int) $id, VARCONV_TAKEN_META, true );
 		$parent_id = $variation_id ? varconv_variation_parent( $variation_id ) : 0;
 		if ( $parent_id ) {
-			$out[ $parent_id ] = (string) get_post_field( 'post_title', $parent_id, 'raw' );
+			$out[ $parent_id ] = varconv_kept_name( $parent_id );
 		}
 	}
 	return $out;

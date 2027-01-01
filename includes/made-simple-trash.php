@@ -62,10 +62,10 @@ function varconv_trashed_made_simple( int $parent_id ): array {
 	) ) );
 }
 
-/** The variable product a variation is or was in, also once the variation is deleted; 0 when that is gone. */
+/** The variable product a variation is or was in, also once either is deleted but has a copy; 0 when that is gone. */
 function varconv_variation_parent( int $variation_id ): int {
 	$parent_id = (int) wp_get_post_parent_id( $variation_id ) ?: (int) ( varconv_copies( array( $variation_id ) )[ $variation_id ]['parent'] ?? 0 );
-	return 'product' === get_post_type( $parent_id ) ? $parent_id : 0;
+	return 'product' === get_post_type( $parent_id ) || varconv_copies( array( $parent_id ) ) ? $parent_id : 0;
 }
 
 /**
@@ -77,7 +77,7 @@ function varconv_variation_parent( int $variation_id ): int {
  */
 function varconv_made_simple_back( int $variation_id ): int {
 	if ( 'product_variation' !== get_post_type( $variation_id ) ) {
-		$variation_id = varconv_copy_restore( $variation_id );
+		$variation_id = varconv_copy_restore( $variation_id, varconv_variation_parent( $variation_id ) );
 	} elseif ( 'trash' === get_post_status( $variation_id ) ) {
 		varconv_untrash_original( $variation_id );
 	} else {
@@ -145,14 +145,31 @@ function varconv_variation_options( int $variation_id ): ?array {
 }
 
 /**
- * What the shop sells now in place of a variation made simple: the simple product, or its new variation once that was
- * combined again. 0 when the variation itself is for sale, or nothing took its place.
+ * What the shop sells now in place of a variation made simple or split: the simple product, or its new variation once
+ * that was combined again. 0 when the variation itself is for sale, or nothing took its place.
  */
 function varconv_sold_as( int $variation_id ): int {
-	if ( ! $variation_id || 'publish' === get_post_status( $variation_id ) ) {
-		return 0;
+	return $variation_id && 'publish' !== get_post_status( $variation_id ) ? varconv_replacement( $variation_id ) : 0;
+}
+
+/** The simple product made from a variation by Make simple or a split, or the variation that one became since, or 0. */
+function varconv_replacement( int $variation_id ): int {
+	$id = varconv_taken_simple( $variation_id ) ?: varconv_taken_was( $variation_id );
+	if ( $id ) {
+		return $id;
 	}
-	return varconv_taken_simple( $variation_id ) ?: varconv_taken_was( $variation_id );
+	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$simple = (int) $wpdb->get_var( $wpdb->prepare(
+		"SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} t ON t.post_id = p.ID AND t.meta_key = %s AND t.meta_value = %s
+		JOIN {$wpdb->postmeta} f ON f.post_id = p.ID AND f.meta_key = %s
+		WHERE p.post_type = 'product' AND p.post_status <> 'trash' ORDER BY p.ID DESC LIMIT 1",
+		VARCONV_TWIN_META,
+		(string) $variation_id,
+		VARCONV_SPLIT_FROM_META
+	) );
+	// Combined since, and its original kept hidden: the variation there is what is for sale.
+	return $simple && '' !== (string) get_post_meta( $simple, VARCONV_PARENT_META, true ) ? ( varconv_variation_for( $simple ) ?: $simple ) : $simple;
 }
 
 /** The variation an order line was for, 0 for none. Read from the line itself: WooCommerce gives 0 once it is deleted. */
@@ -176,7 +193,9 @@ function varconv_made_simple_retrash( $post_id ): void {
 
 /*
  * Deleted for good. Priority 5: before WooCommerce deletes a variable product's variations with it.
- *   - The variable product: there is nothing left to undo, so its simple products become ordinary ones and the copies go.
+ *   - A variable product that was split or emptied: a copy is kept, so Undo still works (variable-trash.php).
+ *   - Any other variable product: there is nothing left to undo, so its simple products become ordinary ones and the
+ *     copies go.
  *   - A disabled variation (from before they went to the Trash): copied first, so Undo still works.
  *   - The simple product: its variation comes back disabled, or it would be in no screen at all.
  */
@@ -204,7 +223,7 @@ function varconv_made_simple_deleting( $post_id ): void {
 	$variation_id = (int) get_post_meta( $id, VARCONV_TAKEN_META, true );
 	if ( $variation_id ) {
 		$parent_id = varconv_variation_parent( $variation_id );
-		if ( $parent_id && ( 'trash' === get_post_status( $variation_id ) || varconv_copies( array( $variation_id ) ) ) ) {
+		if ( $parent_id && 'product' === get_post_type( $parent_id ) && ( 'trash' === get_post_status( $variation_id ) || varconv_copies( array( $variation_id ) ) ) ) {
 			try {
 				varconv_made_simple_back( $variation_id );
 			} catch ( RuntimeException $e ) {
@@ -214,6 +233,9 @@ function varconv_made_simple_deleting( $post_id ): void {
 		return;
 	}
 	$parents[ $id ] = true;
+	if ( varconv_variable_deleting( $id ) ) {
+		return;
+	}
 	$saved = varconv_trashed_made_simple( $id );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$children = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'product_variation'", $id ) ) );

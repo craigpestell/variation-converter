@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Variation Converter – Simple to Variable Products for WooCommerce
  * Description:       Finds groups of simple WooCommerce products that are really one product in several variants ("Classic Tee Black", "Classic Tee Blue") and, for each group you approve, makes one variable product, or splits a variable product into one simple product per variation. Undo brings the original products back.
- * Version:           1.15.0
+ * Version:           1.16.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Requires Plugins:  woocommerce
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'VARCONV_FILE', __FILE__ );
-define( 'VARCONV_VERSION', '1.15.0' );
+define( 'VARCONV_VERSION', '1.16.0' );
 
 require_once __DIR__ . '/includes/scan.php';
 require_once __DIR__ . '/includes/create.php';
@@ -28,6 +28,7 @@ require_once __DIR__ . '/includes/add-to.php';
 require_once __DIR__ . '/includes/copies.php';
 require_once __DIR__ . '/includes/trash-originals.php';
 require_once __DIR__ . '/includes/made-simple-trash.php';
+require_once __DIR__ . '/includes/variable-trash.php';
 require_once __DIR__ . '/includes/job.php';
 require_once __DIR__ . '/includes/redirect.php';
 require_once __DIR__ . '/includes/sitemap.php';

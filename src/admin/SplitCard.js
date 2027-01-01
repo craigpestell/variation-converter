@@ -14,7 +14,7 @@ import { useApp } from './context';
 import { navigate, urlFor } from './router';
 
 /**
- * The card for one variable product: its variations, to split into simple products (the variable product is hidden)
+ * The card for one variable product: its variations, to split into simple products (the variable product goes to the Trash)
  * or to make just the checked ones simple while the rest stays variable. A product Combine made can only have
  * variations made simple, which shows their original simple products again.
  */
@@ -308,7 +308,7 @@ export default function SplitCard( { id, onClose, alone = false } ) {
 							'variation-converter-for-woocommerce'
 						)
 					: __(
-							'Make simple: the checked variations leave this product and become simple products; the rest stays variable, or moves to the Trash when none is left for sale. Split: every checked variation becomes a simple product and the variable product is hidden. New products copy the description, categories and tags.',
+							'Make simple: the checked variations leave this product and become simple products; the rest stays variable, or moves to the Trash when none is left for sale. Split: every checked variation becomes a simple product and the variable product goes to the Trash. New products copy the description, categories and tags.',
 							'variation-converter-for-woocommerce'
 						)
 			}

@@ -114,7 +114,7 @@ export default function HistoryTab( { query } ) {
 	const trashOne = async ( item ) => {
 		if (
 			await ask(
-				data.trashConfirm,
+				item.trashConfirm,
 				__( 'Move to Trash', 'variation-converter-for-woocommerce' )
 			)
 		) {
@@ -317,22 +317,26 @@ export default function HistoryTab( { query } ) {
 					setAllMatching( false );
 				} }
 				rowActions={ ( item ) => [
-					{
-						key: 'edit',
-						label: __(
-							'Edit',
-							'variation-converter-for-woocommerce'
-						),
-						href: item.editUrl,
-					},
-					{
-						key: 'view',
-						label: __(
-							'View',
-							'variation-converter-for-woocommerce'
-						),
-						href: item.viewUrl,
-					},
+					...( item.editUrl
+						? [
+								{
+									key: 'edit',
+									label: __(
+										'Edit',
+										'variation-converter-for-woocommerce'
+									),
+									href: item.editUrl,
+								},
+								{
+									key: 'view',
+									label: __(
+										'View',
+										'variation-converter-for-woocommerce'
+									),
+									href: item.viewUrl,
+								},
+							]
+						: [] ),
 					...( item.canUndo
 						? [
 								{
